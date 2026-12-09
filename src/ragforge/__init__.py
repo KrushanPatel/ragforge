@@ -10,12 +10,14 @@ from rich.markup import escape
 
 from ragforge.config import Settings
 from ragforge.embeddings import Embedder, SentenceTransformerEmbedder
-from ragforge.retrieval import LocalQdrantIndex, SyncReport
+from ragforge.generation import ChatClient, LLMError, answer
+from ragforge.retrieval import Hit, LocalQdrantIndex, SyncReport
 
 app = typer.Typer(
     help="Ask questions over your own docs, with cited passages.", no_args_is_help=True
 )
 console = Console()
+err = Console(stderr=True)
 
 PathArg = Annotated[
     Path, typer.Argument(exists=True, help="Folder (or file) of Markdown/text docs.")
@@ -24,6 +26,41 @@ PathArg = Annotated[
 
 def make_embedder(settings: Settings) -> Embedder:
     return SentenceTransformerEmbedder(settings.embed_model, settings.embed_query_prefix)
+
+
+def make_llm(settings: Settings) -> ChatClient | None:
+    """The chat client, or None when answers are off (base URL or model unset)."""
+    if not (settings.llm_base_url and settings.llm_model):
+        return None
+    key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
+    return ChatClient(settings.llm_base_url, settings.llm_model, key, settings.llm_timeout)
+
+
+def _llm_hint(settings: Settings) -> str:
+    missing = [
+        f"RAGFORGE_LLM_{name.upper()}"
+        for name in ("base_url", "model")
+        if not getattr(settings, f"llm_{name}")
+    ]
+    example = "" if settings.llm_base_url else " (Ollama: http://localhost:11434/v1)"
+    return f"Tip: set {' and '.join(missing)}{example} to also get a cited answer."
+
+
+def _print_answer(llm: ChatClient, question: str, hits: list[Hit]) -> None:
+    """Print a cited answer above the passages. A failure is one line, never a traceback."""
+    try:
+        result = answer(llm, question, hits)
+    except LLMError as e:
+        err.print(f"[red]LLM answer failed:[/] {escape(str(e))}", highlight=False, soft_wrap=True)
+        return
+    console.print(f"[bold]Answer[/] [dim]({escape(llm.model)})[/]", highlight=False)
+    console.print(result.text, markup=False, highlight=False)
+    if result.dropped:
+        numbers = ", ".join(map(str, sorted(set(result.dropped))))
+        err.print(f"[dim]Removed citations to sources that weren't retrieved: {numbers}[/]")
+    if not result.cited:
+        err.print("[dim]This answer cites none of the passages below.[/]")
+    console.print()
 
 
 def _display(path: str | Path) -> str:
@@ -66,12 +103,19 @@ def index(path: PathArg) -> None:
 
 @app.command()
 def ask(path: PathArg, question: str) -> None:
-    """Index PATH if needed, then print the passages that best answer QUESTION."""
+    """Index PATH if needed, then print the passages that best answer QUESTION.
+
+    With RAGFORGE_LLM_BASE_URL and RAGFORGE_LLM_MODEL set, also write an answer that
+    cites those passages by number.
+    """
     settings = Settings()
     embedder = make_embedder(settings)
     with LocalQdrantIndex(settings.index_dir, embedder) as idx:
         _sync(idx, path, settings)
         hits = idx.search(embedder.embed_query(question), settings.top_k, str(path.resolve()))
+    llm = make_llm(settings)
+    if llm and hits:
+        _print_answer(llm, question, hits)
     for rank, hit in enumerate(hits, 1):
         console.print(
             f"[bold]{rank}. {_display(hit.path)}:{hit.start_line}-{hit.end_line}[/]"
@@ -80,6 +124,8 @@ def ask(path: PathArg, question: str) -> None:
         )
         console.print(hit.text.strip(), markup=False, highlight=False)
         console.print()
+    if llm is None:
+        err.print(f"[dim]{_llm_hint(settings)}[/]", highlight=False)
 
 
 def main() -> None:
