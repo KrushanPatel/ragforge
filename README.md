@@ -176,7 +176,7 @@ These commands work today. They're the same ones CI runs.
 git clone https://github.com/KrushanPatel/ragforge.git
 cd ragforge
 uv sync              # creates .venv and installs runtime + dev dependencies from uv.lock
-uv run ragforge      # prints "Hello from ragforge!"
+uv run ragforge      # prints the CLI help (`index` and `ask` commands)
 ```
 
 PyTorch is installed from the CPU-only index on Linux and Windows, so no GPU is needed. The first sync is still a large download.

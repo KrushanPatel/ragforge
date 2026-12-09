@@ -49,7 +49,7 @@ Before you start, leave a comment on the issue so it can be assigned to you. For
 git clone https://github.com/KrushanPatel/ragforge.git   # or your fork
 cd ragforge
 uv sync              # creates .venv and installs runtime + dev dependencies from uv.lock
-uv run ragforge      # smoke check: prints "Hello from ragforge!"
+uv run ragforge      # smoke check: prints the CLI help (`index` and `ask` commands)
 ```
 
 The first `uv sync` downloads PyTorch, which is large. On Linux and Windows the CPU-only wheels are used (see `[tool.uv.sources]` in `pyproject.toml`), so you don't need a GPU.
