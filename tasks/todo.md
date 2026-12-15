@@ -1,8 +1,8 @@
 # Ragforge — Task List
 
-Plan: `tasks/plan.md`. Spec: `docs/PRD.md` + `README.md`.
+Plan: `tasks/plan.md`. Spec: `SPEC.md` (V1 = Phases 0–1, through Checkpoint 1), which summarizes `docs/PRD.md` + `README.md`.
 
-Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is otherwise stable.
+Split tasks use letter suffixes (0a/0b/0c, 1a/1b, 2a/2b, 3a/3b, 4a/4b, 30a–30c); numbering is otherwise stable.
 
 **Standard verification for every task:** `/verify` (`uv run ruff check; uv run ruff format --check; uv run pytest -q`). Once Task 1b lands, `make lint test` also runs mypy. Following CLAUDE.md, each task starts with a short plan and waits for approval before code is written. Run the code-reviewer agent at each checkpoint.
 
@@ -13,12 +13,12 @@ Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is o
 Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a developer clones the repo and gets cited passages over their own docs in under 5 minutes, with no Docker and no API key. The production stack (Tasks 1a onward) follows unchanged and reuses the interfaces built here.
 
 ### Task 0a: `ragforge index` + `ragforge ask` with retrieval-only output
-**Status:** Done in #13, except the 150-line limit (see below), which Checkpoint 0 revisits.
-**Description:** Replace the placeholder `main()` with a Typer app that has two commands. `ragforge index <path>` reads Markdown and plain-text files, splits them with a fixed-size splitter that keeps line numbers, embeds the chunks with a small CPU sentence-transformers model, and stores them in Qdrant local mode under `.ragforge/`. `ragforge ask <path> "<question>"` indexes the path if it isn't indexed yet, then prints the top passages, ranked, each cited as `path:line`. Embedding and search go through an `Embedder` and a `Retriever` interface that the production stack (Tasks 3–4) reuses. Add a minimal pydantic-settings `Settings` (env vars only) for the model name, the index directory and `top_k`. Task 1a layers YAML on top of it later.
+**Status:** Done in #13. The line limit was raised from 150 to 300 on 2026-12-15 (Task 0c), which this now meets.
+**Description:** Replace the placeholder `main()` with a Typer app that has two commands. `ragforge index <path>` reads Markdown and plain-text files, splits them with a fixed-size splitter that keeps line numbers, embeds the chunks with a small CPU sentence-transformers model, and stores them in Qdrant local mode under `.ragforge/`. `ragforge ask <path> "<question>"` indexes the path if it isn't indexed yet, then prints the top passages, ranked, each cited as `path:line`. Embedding and search go through an `Embedder` and a `Retriever` interface that the production stack (Tasks 3a–4b) reuses. Add a minimal pydantic-settings `Settings` (env vars only) for the model name, the index directory and `top_k`. Task 1a layers YAML on top of it later.
 **Acceptance criteria:**
 - [x] `uv run ragforge ask ./docs "…"` prints ranked passages with `path:line` citations, and no server, Docker or API key is needed
 - [x] Running `ragforge index` twice on unchanged files doesn't duplicate points, and `.ragforge/` is gitignored
-- [ ] Code specific to embedded mode is under 150 lines; everything else sits behind the shared `Embedder`/`Retriever` interfaces. **Not met:** the CLI (86 lines) and `retrieval/qdrant_local.py` (177 lines) add up to about 263. The shared interfaces are in place.
+- [x] Code specific to embedded mode is at most 300 lines (raised from 150 in Task 0c); everything else sits behind the shared `Embedder`/`Retriever` interfaces. 275 lines on 2026-12-15, measured as in Task 0c.
 **Verification:** `/verify` (one smoke test: a tiny fixture corpus, a fake embedder and Qdrant local mode in a temp dir); manual check: `uv run ragforge ask ./docs "How is config loaded?"` returns a relevant passage
 **Dependencies:** None. Settle Open Question 9 (default model) in this task's plan.
 **Files:** `src/ragforge/__init__.py`, `src/ragforge/config.py`, `src/ragforge/{chunking,embeddings,retrieval}/…`, `tests/unit/test_embedded.py` + `tests/fixtures/corpus/`, `.gitignore`
@@ -26,7 +26,7 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 
 ### Task 0b: Optional cited LLM answer + README quickstart
 **Status:** Done. Manual check 2026-12-15: Ollama `llama3` gave a correctly cited answer in about 73s on a CPU-only machine; with the endpoint unset, output matched 0a plus the stderr tip.
-**Description:** When an OpenAI-compatible endpoint is set through `Settings` (base URL, model, and an optional key from env), `ragforge ask` also writes a short answer that cites the retrieved passages by `path:line`. Without it, the output stays retrieval-only and says how to turn answers on. Use a thin httpx client, not a full gateway: Task 4's LLM gateway replaces it later. Put an embedded-mode quickstart at the top of the README (clone → `uv sync` → `uv run ragforge ask`), with a terminal GIF or asciinema recording, and link to the production stack below it.
+**Description:** When an OpenAI-compatible endpoint is set through `Settings` (base URL, model, and an optional key from env), `ragforge ask` also writes a short answer that cites the retrieved passages by `path:line`. Without it, the output stays retrieval-only and says how to turn answers on. Use a thin httpx client, not a full gateway: Task 4a's LLM gateway replaces it later. Put an embedded-mode quickstart at the top of the README (clone → `uv sync` → `uv run ragforge ask`), with a terminal GIF or asciinema recording, and link to the production stack below it.
 **Acceptance criteria:**
 - [x] With the endpoint set, the answer cites only passages that were retrieved; without it, output is unchanged from 0a
 - [x] A failing or unreachable endpoint prints a one-line error and still shows the passages, with no stack trace
@@ -36,11 +36,23 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 **Files:** `src/ragforge/generation/llm.py`, `src/ragforge/__init__.py`, `src/ragforge/config.py`, `README.md`, `tests/unit/test_ask_llm.py`
 **Scope:** S–M
 
-## Checkpoint 0: After Tasks 0a–0b
+### Task 0c: Embedded-mode line budget
+**Status:** Done 2026-12-15. The user raised the target from 150 to 300 lines instead of cutting code, so this became a doc change (SPEC.md, `tasks/plan.md`, this file, CLAUDE.md and the idea doc). Measured with `grep -cvE '^\s*(#|$)' src/ragforge/__init__.py src/ragforge/retrieval/qdrant_local.py`: CLI 126 + `qdrant_local.py` 149 = **275**, so about 25 lines of headroom. The whole CLI module counts, including config loading and LLM output, which is the conservative reading. Moving the sync logic out of `qdrant_local.py` is no longer required; Task 3a does it only if it needs that logic.
+**Description (original plan, kept for the record):** Close Task 0a's unmet criterion (SPEC.md success criterion 3). Today about 263 lines are embedded-only: the CLI (86) and `retrieval/qdrant_local.py` (177). Much of `qdrant_local.py` (incremental sync by `VERSION_FIELDS`, deterministic uuid5 IDs, dropping deleted files) is logic Task 3a needs too. Move that shared logic behind the `Retriever`/`Embedder` seams, or into a backend-neutral module, so what stays embedded-only is the local-mode client setup and CLI wiring. **Gate:** SPEC.md Open Question 3. If the user raises the target instead, this task becomes a doc change: update the number in SPEC.md, this file and `tasks/plan.md`, with the reason.
+**Acceptance criteria:**
+- [x] Embedded-only code is at or under the agreed budget (now 300), measured by non-blank, non-comment lines in the files listed as embedded-only, with the command used recorded here
+- [x] Behavior is unchanged (no code changed)
+- [ ] ~~The moved sync logic has no import of Qdrant local mode~~ Dropped: no code was moved
+**Verification:** `/verify`; manual check: `uv run ragforge index ./docs` twice, and the second run re-embeds nothing
+**Dependencies:** Task 0b; answer to SPEC.md Open Question 3
+**Files:** `src/ragforge/retrieval/qdrant_local.py`, a new `src/ragforge/retrieval/sync.py` (or similar), `src/ragforge/__init__.py`, `tests/unit/test_embedded.py`
+**Scope:** S–M
+
+## Checkpoint 0: After Tasks 0a–0c
 - [ ] `/verify` passes
 - [ ] **Cold start fits in 5 minutes:** time `git clone && uv sync && uv run ragforge ask ./docs "…"` on a clean machine and record the time here. If it's over 5 minutes, revisit direction C (ONNX embeddings) in the idea doc
 - [ ] **Retrieval-only output is useful:** for 5 realistic questions over this repo's docs, the top 3 passages answer each one
-- [ ] **No split codebase:** embedded-only code is under 150 lines
+- [x] **No split codebase:** embedded-only code is at most 300 lines (275 on 2026-12-15; see Task 0c)
 - [ ] Human review before the README change goes out. The post-launch check (stars and clones 2 weeks after posting the demo) is tracked in the idea doc, not here
 
 ---
@@ -65,7 +77,7 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] `make install lint test` work; `make lint` runs ruff + mypy
 - [ ] `pre-commit run --all-files` passes
 - [ ] The CI `lint` job also runs mypy, so type errors block merges
-- [ ] CLAUDE.md reflects the new stack, points to `docs/PRD.md` and `tasks/`, and keeps the uv rule
+- [ ] CLAUDE.md reflects the new stack, points to `SPEC.md`, `docs/PRD.md` and `tasks/`, and keeps the uv rule
 **Verification:** `/verify`; `make lint test` clean
 **Dependencies:** Task 1a
 **Files:** `Makefile`, `pyproject.toml`, `.pre-commit-config.yaml`, `CLAUDE.md`, `.github/workflows/ci.yml`
@@ -75,15 +87,15 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] `/verify` + `make lint test` pass (ruff + mypy)
 - [ ] CLAUDE.md diff reviewed by the human
 
-### Task 2a: Local infrastructure (docker-compose) + Postgres schema
-**Description:** Add `docker-compose.yml` with a `core` profile (Qdrant, Postgres, Redis, OpenSearch) and an `obs` profile (Jaeger, Prometheus, Grafana), with `make up`/`make down`. Add the initial Alembic setup for the Postgres document store.
+### Task 2a: Local infrastructure (docker-compose) + service config
+**Description:** Add `docker-compose.yml` with a `core` profile holding only what V1 uses (Qdrant server, Postgres), with `make up`/`make down`. Redis and OpenSearch join `core` in the tasks that first use them (9 and 11); the `obs` profile (Jaeger, Prometheus, Grafana) comes with Tasks 23–24. Add the service settings and close Task 1a's review follow-ups: flat fields (`qdrant_url`, `qdrant_api_key`, `database_url`), a `RAGFORGE_CONFIG_DIR` override so the API and containers find `configs/` from any working directory, and secrets (`qdrant_api_key`, the database password) only from env. The Postgres schema moves to Task 3b, where it is first used.
 **Acceptance criteria:**
-- [ ] `make up` brings up the core services healthy; `make down` stops them without deleting volumes
-- [ ] `alembic upgrade head` creates the `documents` and `chunks` metadata tables
-- [ ] Service URLs come from config (Task 1a), not hardcoded
-**Verification:** `/verify`; manual check: `make up`, `docker compose ps` all healthy, `alembic upgrade head` then `alembic downgrade base` both succeed
+- [ ] `make up` brings up Qdrant and Postgres healthy; `make down` stops them without deleting volumes
+- [ ] Service URLs come from `Settings` and are listed in `configs/base.yaml` and `.env.example`; compose and code hardcode none
+- [ ] `RAGFORGE_CONFIG_DIR` selects the config folder (tested), and `ragforge ask` still works with no YAML files
+**Verification:** `/verify`; manual check: `make up`, `docker compose ps` shows all healthy, `make down && make up` keeps the data
 **Dependencies:** Task 1b
-**Files:** `docker-compose.yml`, `src/ragforge/storage/db.py`, `migrations/`, `Makefile`
+**Files:** `docker-compose.yml`, `Makefile`, `src/ragforge/config.py`, `configs/base.yaml`, `.env.example`, `tests/unit/test_config.py`
 **Scope:** M
 
 ### Task 2b: API skeleton with health probes
@@ -92,7 +104,7 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] `/healthz` returns 200 whenever the process is up
 - [ ] `/readyz` returns 503 naming the failing dependency when one is down, and 200 when all are up
 - [ ] `make api` serves the app with OpenAPI docs at `/docs`
-**Verification:** `/verify` (readyz tested with fakes); manual check: `make up && make api`, `curl localhost:8000/readyz`, then stop Redis and see a 503
+**Verification:** `/verify` (readyz tested with fakes); manual check: `make up && make api`, `curl localhost:8000/readyz`, then stop Postgres and see a 503 naming it
 **Dependencies:** Task 2a
 **Files:** `apps/api/main.py`, `Makefile`, `tests/unit/test_health.py`
 **Scope:** S
@@ -102,26 +114,48 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] `make up` → `make api` → `curl /readyz` returns 200
 - [ ] Human review of config layout and compose services before ingest work
 
-### Task 3: Synchronous ingest of Markdown into Qdrant + Postgres
-**Description:** Build the first full write path. `make ingest SOURCE=./samples/docs` (a Typer CLI) parses Markdown, runs recursive token chunking, embeds through the provider interface (sentence-transformers adapter), upserts into Qdrant with payload `{doc_id, version, chunk_index, text, source_uri, embed_model, embed_model_version}`, and writes document and chunk metadata to Postgres. Add a `samples/docs` corpus.
+### Task 3a: Synchronous ingest of Markdown into the Qdrant server
+**Description:** Build the first production write path, vector side only. `make ingest SOURCE=./samples/docs` (a Typer command) reads Markdown, runs recursive token chunking, embeds through the shared `Embedder` (sentence-transformers adapter), and upserts into the Qdrant server from Task 2a with payload `{doc_id, version, chunk_index, text, source_uri, embed_model, embed_model_version}`. If it needs the incremental-sync logic in `retrieval/qdrant_local.py`, move that logic into a backend-neutral module and use it from both, rather than copying it; that also lowers the embedded-only line count. Add a small `samples/docs` corpus.
 **Acceptance criteria:**
-- [ ] Ingesting `samples/docs` stores matching chunk counts in Qdrant and Postgres
-- [ ] Every Qdrant point records the embedding model name and version; the collection's vector size comes from the model
-- [ ] Re-running the ingest creates no duplicates (deterministic IDs: `hash(source_id, version, chunk_index)`)
-**Verification:** `/verify` (chunker unit tests; pipeline test with in-memory Qdrant, a fake embedder and SQLite or testcontainers Postgres); manual check: `make up && make ingest SOURCE=./samples/docs`, then compare counts
+- [ ] Every point records the embedding model name and version, and the collection's vector size comes from the model
+- [ ] Re-running the ingest creates no duplicates (deterministic IDs: `hash(source_id, version, chunk_index)`), and an unchanged file isn't re-embedded
+- [ ] Chunker unit tests cover token limits and overlap
+**Verification:** `/verify` (pipeline test with in-memory Qdrant and the fake embedder); manual check: `make up && make ingest SOURCE=./samples/docs` twice, and the point count is the same both times
 **Dependencies:** Task 2b
-**Files:** `src/ragforge/{parsing,chunking,embeddings,storage}/…`, `apps/ingestion/cli.py`, `samples/docs/`, `tests/unit/…`, `tests/integration/test_ingest.py`
+**Files:** `src/ragforge/chunking/recursive.py`, `src/ragforge/ingest.py`, `apps/ingestion/cli.py`, `samples/docs/`, `tests/unit/test_ingest.py`
 **Scope:** M
 
-### Task 4: `POST /v1/query`: dense retrieval + LLM gateway + cited answer
-**Description:** `/v1/query` embeds the query, runs a dense Qdrant search, builds the context with `[doc:ID#chunk:N]` source IDs, calls the LLM gateway (OpenAI-compatible client; dev target is Ollama), and returns the README response shape (`answer`, `citations`, `trace_id`, `usage`, `latency_ms`). Requests and responses are Pydantic-validated. Auth is not added yet (Task 19).
+### Task 3b: Record documents and chunks in Postgres
+**Description:** Add the initial Alembic setup and the `documents` and `chunks` metadata tables, and have the Task 3a ingest write them in the same pass. Postgres becomes the record of what is indexed: document ID, version, source URI, and per-chunk ID and index. The ingest writes Qdrant first, then Postgres, so a failure between the two is fixed by re-running it (deterministic IDs make that safe).
+**Acceptance criteria:**
+- [ ] `alembic upgrade head` creates `documents` and `chunks`, and `alembic downgrade base` removes them
+- [ ] Ingesting `samples/docs` stores matching chunk counts in Qdrant and Postgres, also after a re-run
+- [ ] The database URL comes from `Settings`
+**Verification:** `/verify` (store tested against SQLite; testcontainers Postgres test is opt-in under `tests/integration/`); manual check: `make up && make ingest SOURCE=./samples/docs`, then compare `SELECT count(*) FROM chunks` with the Qdrant point count
+**Dependencies:** Task 3a
+**Files:** `src/ragforge/storage/db.py`, `migrations/`, `src/ragforge/ingest.py`, `tests/unit/test_storage.py`, `tests/integration/test_ingest.py`
+**Scope:** M
+
+### Task 4a: LLM gateway replaces the Task 0b client
+**Description:** Turn `generation/llm.py` into a small gateway over OpenAI-compatible chat APIs (dev target: Ollama): typed errors (timeout, unreachable, bad status, bad response), token usage on every result, and a single call `ragforge ask` and the API both use. Retries, fallback and routing stay in Task 18. Prove it through the existing CLI, so the slice is usable before the API exists.
+**Acceptance criteria:**
+- [ ] `ragforge ask` uses the gateway, and its tests in `test_ask_llm.py` pass with output unchanged
+- [ ] Each failure kind raises its own typed error, which the CLI turns into a one-line message
+- [ ] Every successful result carries prompt and completion token counts
+**Verification:** `/verify` (gateway tested with `httpx.MockTransport`, as in 0b); manual check: `ragforge ask ./docs "…"` against Ollama, then with Ollama stopped
+**Dependencies:** Task 3b
+**Files:** `src/ragforge/generation/llm.py`, `src/ragforge/__init__.py`, `tests/unit/test_ask_llm.py`, `tests/unit/test_gateway.py`
+**Scope:** S–M
+
+### Task 4b: `POST /v1/query`: dense retrieval + cited answer
+**Description:** `/v1/query` embeds the query, runs a dense search on the Qdrant server, builds the context with `[doc:ID#chunk:N]` source IDs, calls the Task 4a gateway, and returns the README response shape (`answer`, `citations`, `trace_id`, `usage`, `latency_ms`). Requests and responses are Pydantic-validated. Auth is not added yet (Task 19).
 **Acceptance criteria:**
 - [ ] The response matches the README schema (contract test) and the OpenAPI docs are served at `/docs`
-- [ ] The answer cites sources that exist in the retrieved context
-- [ ] An LLM failure returns a structured 502/503, not a stack trace
-**Verification:** `/verify` (gateway tested with respx-mocked OpenAI-compatible responses; endpoint tested with fakes); manual check: ingest the samples, then run the README's `curl` against Ollama
-**Dependencies:** Task 3
-**Files:** `src/ragforge/{retrieval,generation}/…`, `apps/api/routes/query.py`, `apps/api/schemas.py`, `tests/unit/…`
+- [ ] Every returned citation is present in the retrieved context; others are dropped
+- [ ] A gateway error returns a structured 502/503, not a stack trace
+**Verification:** `/verify` (endpoint tested with FastAPI's TestClient, the fake embedder, in-memory Qdrant and a fake gateway); manual check: ingest the samples, then run the README's `curl` against Ollama
+**Dependencies:** Task 4a
+**Files:** `apps/api/routes/query.py`, `apps/api/schemas.py`, `src/ragforge/retrieval/qdrant_server.py`, `tests/unit/test_query_api.py`
 **Scope:** M
 
 ### Task 5: Evaluation harness v0 (golden set, Recall@k/MRR, `make eval`)
@@ -131,11 +165,11 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] The metric functions have unit tests against hand-computed cases
 - [ ] Two reports can be diffed (`run_eval.py --compare A B`)
 **Verification:** `/verify`; manual check: `make eval DATASET=evals/datasets/golden_v1.jsonl` gives a baseline report; record the baseline in the plan
-**Dependencies:** Task 4; PRD Product Context *Data and domain* filled (Open Question 5), or the provisional fallback above
+**Dependencies:** Task 4b; PRD Product Context *Data and domain* filled (Open Question 5), or the provisional fallback above
 **Files:** `evals/run_eval.py`, `evals/metrics/*.py`, `evals/datasets/golden_v1.jsonl`, `Makefile`, `tests/unit/test_metrics.py`
 **Scope:** M
 
-## Checkpoint 1: After Tasks 1a–5
+## Checkpoint 1: After Tasks 1a–5 (V1 done; check every SPEC.md success criterion)
 - [ ] `/verify` + `make lint test` pass
 - [ ] `make up` → `make ingest` → `curl /v1/query` → `make eval` works end to end
 - [ ] Baseline eval report saved
@@ -191,7 +225,7 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] `make ingest` now publishes events (the sync path is kept behind `--sync` for dev)
 **Verification:** `/verify` + an integration test (Redis testcontainer) covering push → index → query → delete
 **Dependencies:** Task 8
-**Files:** `src/ragforge/queue/{base,redis_streams}.py`, `apps/ingestion/worker.py`, `apps/api/routes/documents.py`, `tests/integration/test_async_ingest.py`
+**Files:** `src/ragforge/queue/{base,redis_streams}.py`, `apps/ingestion/worker.py`, `docker-compose.yml` (adds Redis to `core`), `apps/api/routes/documents.py`, `tests/integration/test_async_ingest.py`
 **Scope:** M
 
 ### Task 10: Cleaning, near-duplicate detection, PII redaction at ingest
@@ -223,7 +257,7 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] Deletes and updates propagate to OpenSearch (the reconciliation check covers it)
 **Verification:** `/verify`; `make eval` with dense vs. hybrid in the report
 **Dependencies:** Checkpoint 2
-**Files:** `src/ragforge/retrieval/{sparse,hybrid,fusion}.py`, `src/ragforge/storage/opensearch.py`, `tests/…`
+**Files:** `src/ragforge/retrieval/{sparse,hybrid,fusion}.py`, `src/ragforge/storage/opensearch.py`, `docker-compose.yml` (adds OpenSearch to `core`), `tests/…`
 **Scope:** M
 
 ### Task 12: Cross-encoder reranking + relevance threshold ("not found")
@@ -394,7 +428,7 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 - [ ] A log-scrubbing test proves seeded PII never appears in logs or span attributes
 **Verification:** `/verify` (in-memory span exporter); manual check: the trace appears in Jaeger
 **Dependencies:** Checkpoint 5
-**Files:** `src/ragforge/observability/{tracing,logging}.py`, wiring across the pipeline, `tests/…`
+**Files:** `src/ragforge/observability/{tracing,logging}.py`, wiring across the pipeline, `docker-compose.yml` (`obs` profile with Jaeger), `tests/…`
 **Scope:** M
 
 ### Task 24: Prometheus metrics + Grafana dashboards as code

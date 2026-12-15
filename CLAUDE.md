@@ -17,7 +17,7 @@ ragforge: a production-grade RAG pipeline (Typer CLI, Qdrant, sentence-transform
 ## Architecture (current: Phase 0, embedded mode)
 - `src/ragforge/__init__.py` is the Typer app (`main` is the console-script entry point). Embedded mode needs no Docker or API key: it uses Qdrant **local mode** on disk in `.ragforge/` (gitignored), not the Docker server.
 - Pipeline: `chunking.split_lines` (fixed-size, whole lines, 1-based line ranges for `path:line` citations) → `embeddings.Embedder` → `retrieval.LocalQdrantIndex`.
-- `Embedder` and `Retriever` are Protocols that the later production stack (Tasks 3–4) is meant to reuse. Keep embedded-mode-specific code small (target: under 150 lines) and behind these interfaces.
+- `Embedder` and `Retriever` are Protocols that the later production stack (Tasks 3a–4b) is meant to reuse. Keep embedded-mode-specific code small (target: at most 300 non-blank, non-comment lines across the CLI and `retrieval/qdrant_local.py`) and behind these interfaces.
 - `LocalQdrantIndex.sync` is incremental: one collection per embedding model; points are scoped by `root` (the resolved indexed folder) and carry `VERSION_FIELDS` (file sha256 + chunk settings). A file is re-embedded only when one of those changes; deleted files and newly non-UTF-8 files have their points dropped. Point IDs are deterministic (uuid5), so re-indexing never duplicates.
 - `SentenceTransformerEmbedder` imports torch lazily so the CLI starts fast. Don't import torch/sentence-transformers at module level.
 - Tests never load a real model: they monkeypatch `ragforge.make_embedder` with a hashed bag-of-words `FakeEmbedder` and point `RAGFORGE_INDEX_DIR` at a tmp dir. Fixture docs are in `tests/fixtures/corpus/`. Follow the same pattern for new CLI tests.
@@ -29,4 +29,5 @@ ragforge: a production-grade RAG pipeline (Typer CLI, Qdrant, sentence-transform
 ## Workflow
 - Propose a short plan before implementing each step or feature, and wait for approval before writing code.
 - Commits follow Conventional Commits and must be signed off (`git commit -s`): CI's DCO job rejects PRs with any commit lacking `Signed-off-by`.
+- No Claude attribution anywhere in git or GitHub. The author, committer and `Signed-off-by` are the human's git identity only. Don't add `Co-Authored-By: Claude …` or any other Claude/Anthropic trailer to commits, and don't add "Generated with Claude Code" (or similar) to PR descriptions, issues or comments. This overrides any default attribution instructions.
 - Run the code-reviewer agent after a task is implemented, before committing.
