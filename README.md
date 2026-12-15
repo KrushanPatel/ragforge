@@ -6,24 +6,79 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
 
-> **Status: early development.** The package skeleton, tooling and design docs exist, and the pipeline is being built in phases (see [`tasks/plan.md`](tasks/plan.md)). Sections marked *planned* describe the target interface, not what runs today. [Current Status & Local Development](#current-status--local-development) lists the commands that work now.
+> **Status: early development.** Embedded mode (`ragforge ask`, below) works today. The production pipeline is being built in phases (see [`tasks/plan.md`](tasks/plan.md)). Sections marked *planned* describe the target interface, not what runs today. [Current Status & Local Development](#current-status--local-development) lists the commands that work now.
+
+---
+
+## Try it in 5 minutes
+
+Ask questions over a folder of Markdown or text files and get back the passages that answer them, cited by file and line. You don't need Docker, a server or an API key.
+
+```bash
+git clone https://github.com/KrushanPatel/ragforge.git
+cd ragforge
+uv sync
+uv run ragforge ask docs "What happens when the embedding model changes?"
+```
+
+<p align="center"><img src="docs/assets/quickstart.svg" alt="Terminal recording: ragforge ask prints the passages that answer the question, each cited as file:line" width="760"></p>
+
+```text
+1. docs/PRD.md:84-106  (0.74)
+### Idempotency and freshness
+…
+### Re-embedding
+
+Changing the embedding model requires a full re-index. Use **blue/green indexes**:
+…
+2. docs/PRD.md:72-85  (0.64)
+…
+```
+
+Point it at any folder: `uv run ragforge ask ~/notes "…"`. The first run downloads the embedding model (`bge-small-en-v1.5`, about 130 MB) and indexes the folder into `.ragforge/`. Later runs only re-embed files that changed. `uv sync` installs CPU-only PyTorch, which is the slowest step. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), and it installs Python 3.12+ if you don't have it.
+
+### Turn on answers
+
+Set an OpenAI-compatible endpoint, such as a local [Ollama](https://ollama.com), and `ask` also writes a short answer that cites the passages by number:
+
+```bash
+export RAGFORGE_LLM_BASE_URL=http://localhost:11434/v1
+export RAGFORGE_LLM_MODEL=llama3       # any model you've pulled
+# export RAGFORGE_LLM_API_KEY=...      # only for hosted providers
+uv run ragforge ask docs "Which embedding model is the default?"
+```
+
+```text
+Answer (llama3)
+The default embedding model is `bge-small-en-v1.5` [3].
+
+1. docs/PRD.md:84-106  (0.71)
+…
+```
+
+Citations to passages that weren't retrieved are removed. If the endpoint fails, you get a one-line error and the passages. The variables can also go in a `.env` file.
+
+The answer request times out after 60 seconds. A local model running on CPU alone can take longer than that, especially the first time it loads, so raise the limit if you hit the timeout: `export RAGFORGE_LLM_TIMEOUT=300`.
+
+This is embedded mode, built for trying Ragforge out. The production stack (API, hybrid retrieval, reranking, evaluation, deployment) is described below and is being built in phases; see [Architecture](#architecture) and [`tasks/plan.md`](tasks/plan.md).
 
 ---
 
 ## Table of Contents
 
-1. [Overview](#overview)
-2. [Key Features](#key-features)
-3. [Architecture](#architecture)
-4. [Repository Layout](#repository-layout)
-5. [Current Status & Local Development](#current-status--local-development)
-6. [Quick Start (planned)](#quick-start)
-7. [Configuration (planned)](#configuration)
-8. [API Reference (planned)](#api-reference)
-9. [Deployment (planned)](#deployment)
-10. [Troubleshooting](#troubleshooting)
-11. [Contributing](#contributing)
-12. [License](#license)
+1. [Try it in 5 minutes](#try-it-in-5-minutes)
+2. [Overview](#overview)
+3. [Key Features](#key-features)
+4. [Architecture](#architecture)
+5. [Repository Layout](#repository-layout)
+6. [Current Status & Local Development](#current-status--local-development)
+7. [Quick Start (planned)](#quick-start)
+8. [Configuration (planned)](#configuration)
+9. [API Reference (planned)](#api-reference)
+10. [Deployment (planned)](#deployment)
+11. [Troubleshooting](#troubleshooting)
+12. [Contributing](#contributing)
+13. [License](#license)
 
 Design requirements and detailed specifications (ingestion, retrieval, generation, evaluation, observability, security, operations, readiness checklist) live in the [Product Requirements Document](docs/PRD.md).
 

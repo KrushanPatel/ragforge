@@ -62,8 +62,8 @@ Full task details (acceptance criteria, verification, files) are in `tasks/todo.
 Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is otherwise stable. A checkpoint follows every 2–3 tasks.
 
 ### Phase 0: Five-minute first run (embedded mode)
-- [ ] Task 0a: `ragforge index` + `ragforge ask` with retrieval-only output
-- [ ] Task 0b: Optional cited LLM answer + README quickstart
+- [x] Task 0a: `ragforge index` + `ragforge ask` with retrieval-only output (#13)
+- [x] Task 0b: Optional cited LLM answer + README quickstart
 - [ ] **Checkpoint 0:** clean-machine cold start under 5 minutes; top 3 passages answer 5 realistic questions; embedded-only code under 150 lines
 
 ### Phase 1: Foundation + thin end-to-end slice
@@ -165,4 +165,4 @@ Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is o
 6. ~~**Git workflow.**~~ **Resolved (2026-11-27):** feature branch + PR for everyone. Branches are named `<type>/<desc>`, commits are signed off (DCO), and merging needs CI plus a code-owner approval. See `CONTRIBUTING.md`.
 7. **Admin UI stack** (Task 37): server-rendered FastAPI templates or a separate frontend?
 8. **Rest of the PRD's Product Context:** who the users are, which team owns the system, the success metrics, and the non-goals for the first release.
-9. **Default embedded-mode model** (settled in Task 0a's plan): `all-MiniLM-L6-v2` (fast, older) or `bge-small-en-v1.5` (better, similar size)? The idea doc's other open question, whether a blog or HN post is part of the launch, doesn't block any task.
+9. ~~**Default embedded-mode model.**~~ Resolved (2026-11-28, #13): **`bge-small-en-v1.5`**, with its query instruction prefix. Override with `RAGFORGE_EMBED_MODEL`. The idea doc's other open question, whether a blog or HN post is part of the launch, doesn't block any task.
