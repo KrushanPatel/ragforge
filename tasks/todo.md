@@ -4,7 +4,7 @@ Plan: `tasks/plan.md`. Spec: `SPEC.md` (V1 = Phases 0–1, through Checkpoint 1)
 
 Split tasks use letter suffixes (0a/0b/0c, 1a/1b, 2a/2b, 3a/3b, 4a/4b, 30a–30c); numbering is otherwise stable.
 
-**Standard verification for every task:** `/verify` (`uv run ruff check; uv run ruff format --check; uv run pytest -q`). Once Task 1b lands, `make lint test` also runs mypy. Following CLAUDE.md, each task starts with a short plan and waits for approval before code is written. Run the code-reviewer agent at each checkpoint.
+**Standard verification for every task:** `/verify` (`uv run ruff check; uv run ruff format --check; uv run mypy; uv run pytest -q`), equivalent to `make lint test`. Following CLAUDE.md, each task starts with a short plan and waits for approval before code is written. Run the code-reviewer agent at each checkpoint.
 
 ---
 
@@ -72,12 +72,13 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 **Scope:** S–M
 
 ### Task 1b: Tooling (Makefile, mypy, pre-commit) + CLAUDE.md update
+**Status:** Done 2026-12-15. mypy runs in strict mode on `src/` and `tests/`. Fixing its findings needed small typing changes in `embeddings/sentence_transformers.py` and two tests (no behaviour change). README-advertised targets for later tasks are stubs that exit 2 and name their task. CONTRIBUTING.md and the `/verify` skill were updated to match. The `/dev-workflow` skill shipped in the same PR.
 **Description:** Add a Makefile whose targets wrap `uv run` (`install`, `lint`, `test`, plus stubs for the rest), mypy configured in `pyproject.toml`, and `.pre-commit-config.yaml`. Update CLAUDE.md: the project line and stack match the Ragforge decisions, it points to `docs/PRD.md` (spec) and `tasks/` (plan), and the uv and CPU-only torch rules are kept.
 **Acceptance criteria:**
-- [ ] `make install lint test` work; `make lint` runs ruff + mypy
-- [ ] `pre-commit run --all-files` passes
-- [ ] The CI `lint` job also runs mypy, so type errors block merges
-- [ ] CLAUDE.md reflects the new stack, points to `SPEC.md`, `docs/PRD.md` and `tasks/`, and keeps the uv rule
+- [x] `make install lint test` work; `make lint` runs ruff + mypy
+- [x] `pre-commit run --all-files` passes
+- [x] The CI `lint` job also runs mypy, so type errors block merges
+- [x] CLAUDE.md reflects the new stack, points to `SPEC.md`, `docs/PRD.md` and `tasks/`, and keeps the uv rule
 **Verification:** `/verify`; `make lint test` clean
 **Dependencies:** Task 1a
 **Files:** `Makefile`, `pyproject.toml`, `.pre-commit-config.yaml`, `CLAUDE.md`, `.github/workflows/ci.yml`

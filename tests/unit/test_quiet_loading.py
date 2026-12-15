@@ -4,8 +4,8 @@ transformers and huggingface_hub come in through sentence-transformers. They're 
 inside the fixture, so collecting the other unit tests doesn't load them.
 """
 
+import importlib
 import logging
-import sys
 from collections.abc import Iterator
 from types import ModuleType
 
@@ -22,22 +22,22 @@ NAG = (
 @pytest.fixture
 def libs(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[ModuleType, ModuleType]]:
     """The two libraries, with their global bar and logger state put back afterwards."""
-    import huggingface_hub.utils
     import transformers.utils.logging
 
+    # The bar helpers live here; huggingface_hub.utils only re-exports them lazily.
+    hub_tqdm = importlib.import_module("huggingface_hub.utils.tqdm")
     # The Hub reads HF_HUB_DISABLE_PROGRESS_BARS once at import; act as if it's unset.
-    hub_tqdm = sys.modules["huggingface_hub.utils.tqdm"]
     monkeypatch.setattr(hub_tqdm, "HF_HUB_DISABLE_PROGRESS_BARS", None)
     bars_on = transformers.utils.logging.is_progress_bar_enabled()
-    hub_bars_on = not huggingface_hub.utils.are_progress_bars_disabled()
+    hub_bars_on = not hub_tqdm.are_progress_bars_disabled()
     logger = logging.getLogger(HUB_HTTP_LOGGER)
     saved_filters = list(logger.filters)
-    yield huggingface_hub.utils, transformers.utils.logging
+    yield hub_tqdm, transformers.utils.logging
     logger.filters[:] = saved_filters
     if bars_on:
         transformers.utils.logging.enable_progress_bar()  # turns Hub bars on too
     if not hub_bars_on:
-        huggingface_hub.utils.disable_progress_bars()
+        hub_tqdm.disable_progress_bars()
 
 
 def _shown(message: str) -> bool:
@@ -46,19 +46,19 @@ def _shown(message: str) -> bool:
 
 
 def test_hides_weights_bar_but_keeps_download_bar(libs: tuple[ModuleType, ModuleType]) -> None:
-    hub_utils, tf_logging = libs
+    hub_tqdm, tf_logging = libs
     quiet_model_loading()
     assert not tf_logging.is_progress_bar_enabled()
-    assert not hub_utils.are_progress_bars_disabled()
+    assert not hub_tqdm.are_progress_bars_disabled()
 
 
 def test_leaves_download_bar_off_if_the_user_turned_it_off(
     libs: tuple[ModuleType, ModuleType],
 ) -> None:
-    hub_utils, _ = libs
-    hub_utils.disable_progress_bars()
+    hub_tqdm, _ = libs
+    hub_tqdm.disable_progress_bars()
     quiet_model_loading()
-    assert hub_utils.are_progress_bars_disabled()
+    assert hub_tqdm.are_progress_bars_disabled()
 
 
 def test_drops_only_the_token_nag_and_is_idempotent(libs: tuple[ModuleType, ModuleType]) -> None:
