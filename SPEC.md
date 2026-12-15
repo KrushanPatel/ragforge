@@ -1,6 +1,6 @@
 # Spec: Ragforge — V1
 
-Status: proposed
+Status: approved (2026-12-15)
 
 This is a summary of [docs/PRD.md](docs/PRD.md) and [tasks/plan.md](tasks/plan.md), written for working on the code. Where they disagree, the PRD wins on requirements and design, and the plan wins on order and architecture decisions. Per-task acceptance criteria are in [tasks/todo.md](tasks/todo.md).
 

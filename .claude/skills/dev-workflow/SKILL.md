@@ -1,0 +1,160 @@
+---
+name: dev-workflow
+description: Drive ragforge development through the lifecycle spec → plan → build → test → constraints → review → webperf → a11y → simplify → ship, one gated stage at a time. Use when the user runs /dev-workflow, asks "what's next", or starts, resumes or finishes a task from tasks/todo.md. It works out the current stage from the repo, runs the matching agent-skills skill and agent, and stops at each human gate.
+argument-hint: "[status | next | <stage>]   stages: spec plan build test constraints review webperf a11y simplify ship"
+---
+
+# Dev workflow
+
+A wrapper over the agent-skills lifecycle. Each stage delegates to the skill or
+agent named below. This file adds three things: the **order**, the **gates**
+between stages, and the **ragforge rules** that apply at every stage.
+
+```
+ 1 spec ─▶ 2 plan ─▶ 3 build ─▶ 4 test ─▶ 5 constraints ─▶ 6 review
+                        ▲                                      │
+                        └──── next task (loop per task) ◀──────┤
+                                                               ▼
+                    10 ship ◀─ 9 simplify ◀─ 8 a11y* ◀─ 7 webperf*
+```
+`*` Conditional. Ragforge has no web UI until Task 37 (admin UI), so stages 7–8
+are skipped unless the change touches HTML, JS, CSS or an HTTP response a browser
+renders. Say "skipped: no UI in this change"; don't run them silently.
+
+## Arguments
+
+- **none / `next`:** detect the current stage, say which it is and why, then run it.
+- **`status`:** report the detected stage, the current task and the open gates, then stop. Change nothing.
+- **`<stage>`:** run that stage. If an earlier gate is still open (say, `build`
+  before the plan is approved), name the open gate and ask before skipping it.
+
+## Step 0: Detect the stage (read only)
+
+Check these in order. The first one that matches gives the stage.
+
+| Signal | Stage |
+|---|---|
+| No `SPEC.md`, or the request is new work that `SPEC.md` doesn't describe | 1 spec (a delta spec, `SPEC-<change>.md`, if `SPEC.md` exists) |
+| `SPEC.md` says `Status: proposed` | 1 spec, waiting for approval |
+| No `tasks/plan.md`, or its `Source spec:` line doesn't match | 2 plan |
+| On `main` with a clean tree, and `tasks/todo.md` has an unchecked task | 3 build, for the first unchecked task whose dependencies are done |
+| Feature branch with uncommitted changes | 4 test, then on to 5–6 |
+| Feature branch, committed, with no open PR | 10 ship (review must already have run: CLAUDE.md requires it before committing; if it didn't, run 6 review first) |
+| Open PR for this branch | 10 ship (CI, then merge when the user asks) |
+| A checkpoint in `tasks/todo.md` is unticked and all its tasks are done | Run the checkpoint before the next task |
+
+Useful commands: `git status --short`, `git branch --show-current`,
+`gh pr list --head "$(git branch --show-current)"`, `grep -n 'Status' SPEC.md`,
+`grep -nE '^### Task|^- \[ \]' tasks/todo.md`.
+
+Open every run with one line: `Stage: <n name>. Task: <id or none>. Why: <signal>.`
+
+## Rules that apply at every stage
+
+These come from CLAUDE.md, and they override anything in a delegated skill.
+
+- **Plan before code.** Before writing code for a task, propose a short plan
+  (files, approach, new dependencies) and wait for an explicit "yes". Hedges such
+  as "looks fine I guess" don't count.
+- **Ask first:** new dependencies, CI or branch-protection changes, schema
+  changes, anything outside the current task's listed files.
+- **uv only:** `uv add` / `uv run`. Never `pip`, never edit `uv.lock` by hand,
+  and torch stays CPU-only.
+- **Git:** one branch per task, named `<type>/<desc>`, never commit to `main`.
+  Conventional Commits, signed off with `git commit -s`. **No Claude attribution**
+  in commits, PR bodies or comments. Never delete merged branches.
+- **Merging** happens only when the user says so in this session. `--admin`
+  bypasses the review rule, so it needs the user's explicit OK.
+- **Stop at every gate** marked ⛔ below. Finish the turn there and resume when the user replies.
+
+## The stages
+
+### 1 spec: what to build
+- Skill: `agent-skills:spec-driven-development`.
+- `SPEC.md` exists and the work changes it → write a delta spec `SPEC-<slug>.md`; never overwrite `SPEC.md`.
+- List your assumptions first. The spec needs Objective, Commands, Structure,
+  Code Style, Testing, Boundaries, Success Criteria and Out of Scope.
+- ⛔ Present the spec and its open questions. On approval, set `Status: approved (<date>)`.
+
+### 2 plan: how to build it
+- Skill: `agent-skills:planning-and-task-breakdown`. Output goes to `tasks/plan.md` and `tasks/todo.md`.
+- Use vertical slices: each task touches at most about 5 files, has acceptance
+  criteria and a verification step, and a checkpoint follows every 2–3 tasks.
+- If `tasks/todo.md` has unchecked tasks for *different* work, stop and ask. Never overwrite it.
+- ⛔ The user approves the plan.
+
+### 3 build: one slice at a time
+- Skills: `agent-skills:incremental-implementation` and `agent-skills:test-driven-development`.
+- Take the next unchecked task whose dependencies are done.
+- ⛔ Propose the per-task plan (see the rules above), then wait for a "yes".
+- Then create a branch from an up-to-date `main` (`git pull` first).
+- Work RED → GREEN → refactor in thin increments, and run
+  `uv run pytest <file> -q` after each one.
+- Tests never load a real model: monkeypatch `ragforge.make_embedder` with
+  `FakeEmbedder`, as in `tests/unit/test_embedded.py`.
+- Keep to the task. Note anything else you spot under "follow-ups"; don't fix it here.
+
+### 4 test: prove it works
+- Skill: `agent-skills:test-driven-development`. Agent: `test-engineer`, for a coverage-gap pass on a medium or larger change.
+- Run `/verify` (ruff check, ruff format --check, mypy, pytest), which matches `make lint test`.
+- Tick each acceptance criterion in `tasks/todo.md` only with evidence (a test
+  name or command output). Manual checks are reported to the user as
+  "needs your check", never ticked on their behalf.
+
+### 5 constraints: the quality bar
+- Skill: `agent-skills:constraint-driven-development`.
+- If `CONSTRAINTS.md` is missing, set it up once. ⛔ That needs an interview with the user, so it's a gate.
+- Otherwise, run a **guard** on the diff: no new `# type: ignore` or `noqa`,
+  no skipped or deleted tests, no weaker assertions, no lowered thresholds
+  (including the 300-line embedded-mode budget), and no unfinished stubs.
+- Any finding blocks the task until it's fixed or the user accepts it as a recorded exception.
+
+### 6 review: improve code health
+- Skill: `agent-skills:code-review-and-quality`. Agent: `code-reviewer` (CLAUDE.md requires it before committing).
+- Add the `security-auditor` agent when the diff touches auth, config or
+  secrets, input from users or documents, network calls, or dependencies.
+- Fix Critical and Required findings. List Optional findings and nits for the user; don't apply them unasked.
+- Re-run `/verify` after any fixes.
+
+### 7 webperf: measure before you optimize (only when a UI is touched)
+- Skill: `agent-skills:performance-optimization`. Agent: `web-performance-auditor`.
+- For backend latency (`/v1/query` p95), measure first with a timing or k6
+  run. Don't optimize without a number.
+
+### 8 a11y: automation is only a smoke test (only when a UI is touched)
+- Skill: `agent-skills:accessibility-engineering`. Agent: `accessibility-auditor`.
+- Report the manual checks (keyboard, screen reader) as "needs your check".
+
+### 9 simplify: clarity over cleverness
+- Skill: `agent-skills:code-simplification`, scoped to this branch's diff only.
+- Behaviour stays the same: run the tests after each simplification, and revert any that breaks them.
+- Re-run `/verify` when done; stage 10's fan-out re-reviews the simplified code.
+- Skip it when the diff is docs or config only.
+
+### 10 ship: faster is safer
+- Skill: `agent-skills:shipping-and-launch`.
+- **Fan-out:** run `code-reviewer`, `security-auditor` and `test-engineer` in
+  parallel, in one turn. Skip the fan-out only when the change touches 2 files or
+  fewer, is under 50 lines, and touches no config or auth. Merge the results into
+  a GO / NO-GO with a rollback note. For a library or CLI change, the rollback is
+  `git revert <sha>`.
+- ⛔ Ask before committing and opening the PR. On a yes:
+  - Commit: `git add <only this task's files>`, then `git commit -s -m "<type>: <summary> (Task <id>)"`, then `git push -u origin <branch>`.
+  - PR: `gh pr create`. The body has a Summary that references the task and
+    spec section, and a Test plan. No Claude attribution.
+- Watch CI with `gh pr checks <n> --watch`. If it fails, find the root cause
+  (`agent-skills:debugging-and-error-recovery`) and push a fix.
+- ⛔ Merge only when the user says to (squash). Then `git checkout main && git pull`,
+  tick the task in `tasks/todo.md` and `tasks/plan.md` if the PR didn't, and keep the branch.
+- This is the agent-skills ship stage. It is not Claude Code's built-in
+  `/ship` command, which only the user can start.
+
+## End of each run
+
+Report in at most 5 lines:
+- the stage you finished
+- the evidence (checks run and their results)
+- what's waiting on the user (the gate)
+- the next stage
+
+Finish the turn with the single question the user needs to answer.

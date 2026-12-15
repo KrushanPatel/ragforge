@@ -23,10 +23,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-      # Only the dev group (ruff, pytest): linting doesn't need torch and friends.
-      - run: uv sync --locked --only-dev
+      # Full sync: mypy checks the code against the runtime libraries' types.
+      - run: uv sync --locked
       - run: uv run --no-sync ruff check --output-format=github
       - run: uv run --no-sync ruff format --check
+      - run: uv run --no-sync mypy
 
   test:
     runs-on: ubuntu-latest

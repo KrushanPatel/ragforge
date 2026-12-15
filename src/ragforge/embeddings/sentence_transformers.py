@@ -1,6 +1,6 @@
 import logging
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
@@ -22,15 +22,18 @@ def quiet_model_loading() -> None:
 
     The download bar and retry warnings stay, so a slow first run doesn't look frozen.
     """
-    import huggingface_hub.utils
     import transformers.utils.logging
+
+    # Imported from the defining module: huggingface_hub.utils re-exports these lazily,
+    # which type checkers can't see.
+    from huggingface_hub.utils.tqdm import are_progress_bars_disabled, enable_progress_bars
 
     # Turning off the transformers bar turns off the Hub's bars too, so turn the
     # download bar back on, unless the user had already turned it off.
-    hub_bars_were_on = not huggingface_hub.utils.are_progress_bars_disabled()
+    hub_bars_were_on = not are_progress_bars_disabled()
     transformers.utils.logging.disable_progress_bar()
     if hub_bars_were_on:
-        huggingface_hub.utils.enable_progress_bars()
+        enable_progress_bars()
     hub_http = logging.getLogger(HUB_HTTP_LOGGER)
     if _drop_token_nag not in hub_http.filters:
         hub_http.addFilter(_drop_token_nag)
@@ -63,7 +66,8 @@ class SentenceTransformerEmbedder:
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         vectors = self._model.encode(texts, normalize_embeddings=True, batch_size=32)
-        return vectors.tolist()
+        return cast(list[list[float]], vectors.tolist())
 
     def embed_query(self, text: str) -> list[float]:
-        return self._model.encode(self._query_prefix + text, normalize_embeddings=True).tolist()
+        vector = self._model.encode(self._query_prefix + text, normalize_embeddings=True)
+        return cast(list[float], vector.tolist())

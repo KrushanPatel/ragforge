@@ -59,17 +59,14 @@ The first `uv sync` downloads PyTorch, which is large. On Linux and Windows the 
 CI runs these same commands. Run them before you push:
 
 ```bash
-uv run ruff check            # lint
-uv run ruff format --check   # formatting
-uv run pytest -q             # tests
-uv build                     # build the sdist and wheel into dist/
+make lint    # ruff check, ruff format --check, mypy (strict)
+make test    # pytest
+uv build     # build the sdist and wheel into dist/
 ```
 
-To fix lint and formatting problems automatically:
+Each `make` target is a thin wrapper over `uv run …`; `make help` lists them. To fix lint and formatting problems automatically, run `make format`.
 
-```bash
-uv run ruff check --fix && uv run ruff format
-```
+To run the same checks on every commit, install the pre-commit hooks once with `make install` (or `uv run pre-commit install`).
 
 Ruff's configuration lives in `pyproject.toml` and is the final word on style. The repo also ships an `.editorconfig`, so most editors pick up the indentation and line-ending rules automatically.
 

@@ -1,0 +1,36 @@
+# Install once: uv run pre-commit install
+# Run on everything: uv run pre-commit run --all-files
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+        # Kept byte-for-byte: the upstream license text and generated SVGs.
+        exclude: ^(LICENSE|docs/assets/.*\.svg)$
+      - id: trailing-whitespace
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+
+  # Ruff and mypy run from the project's own environment, so their versions
+  # match uv.lock (and CI) instead of a second copy pinned here. --locked fails
+  # instead of silently re-locking when pyproject.toml and uv.lock disagree.
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --locked ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --locked ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: mypy
+        name: mypy
+        entry: uv run --locked mypy
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false

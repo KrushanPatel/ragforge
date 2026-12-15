@@ -173,7 +173,7 @@ def test_display_keeps_dot_dot_names_and_survives_other_drives(
     def other_drive(path: str, start: str = ".") -> str:
         raise ValueError("path is on mount 'D:', start on mount 'C:'")
 
-    monkeypatch.setattr(ragforge.os.path, "relpath", other_drive)
+    monkeypatch.setattr("os.path.relpath", other_drive)
     assert ragforge._display("D:/docs/a.md") == "D:/docs/a.md"
 
 
