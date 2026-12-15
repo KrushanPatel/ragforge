@@ -1,7 +1,7 @@
 # Every target wraps uv (see CLAUDE.md). Run `make help` for the list.
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check \
-	up down api ingest eval worker build reindex promote-index load-test
+.PHONY: help install lint format typecheck test check up down \
+	api ingest eval worker build reindex promote-index load-test
 
 help: ## Show available targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -27,8 +27,17 @@ test: ## Run the test suite
 
 check: lint test ## Everything CI's lint and test jobs run
 
+up: ## Start Qdrant + Postgres (core profile) and wait until healthy
+	docker compose --profile core up -d --wait
+
+down: ## Stop the local services; data volumes are kept
+	@# Compose checks the required secrets on every command, but `down` uses neither,
+	@# so it works even without a .env (a value from the shell or .env still wins).
+	RAGFORGE_QDRANT_API_KEY=$${RAGFORGE_QDRANT_API_KEY:-unused} \
+	RAGFORGE_DATABASE_PASSWORD=$${RAGFORGE_DATABASE_PASSWORD:-unused} \
+	docker compose --profile core down
+
 # Planned targets from the README. Each fails clearly until its task lands.
-up down: ; @$(call planned,Task 2a)
 api: ; @$(call planned,Task 2b)
 ingest: ; @$(call planned,Task 3a)
 eval: ; @$(call planned,Task 5)

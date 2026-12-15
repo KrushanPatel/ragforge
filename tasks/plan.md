@@ -71,8 +71,8 @@ Split tasks use letter suffixes (0a/0b/0c, 1a/1b, 2a/2b, 3a/3b, 4a/4b, 30a–30c
 ### Phase 1: Foundation + thin end-to-end slice
 - [x] Task 1a: Layout + layered config (empty folders deferred to the tasks that fill them)
 - [x] Task 1b: Tooling (Makefile, mypy, pre-commit) + CLAUDE.md update
-- [ ] Checkpoint 1a: `make lint test` green; CLAUDE.md reviewed
-- [ ] Task 2a: Local infrastructure (docker-compose: Qdrant + Postgres) + service config (`RAGFORGE_CONFIG_DIR`)
+- [x] Checkpoint 1a: `make lint test` green; CLAUDE.md reviewed
+- [x] Task 2a: Local infrastructure (docker-compose: Qdrant + Postgres) + service config (`RAGFORGE_CONFIG_DIR`)
 - [ ] Task 2b: API skeleton with health probes
 - [ ] Checkpoint 1b: `make up` → `make api` → `/readyz` 200
 - [ ] Task 3a: Synchronous ingest of Markdown into the Qdrant server

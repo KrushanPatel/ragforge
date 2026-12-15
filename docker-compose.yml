@@ -1,0 +1,64 @@
+# Local services for the production stack. Start: `make up`. Stop: `make down`
+# (volumes are kept; `docker compose --profile core down -v` deletes the data).
+#
+# The `core` profile holds only what V1 uses. Redis (Task 9), OpenSearch (Task 11)
+# and the `obs` profile (Tasks 23-24) are added by the tasks that first use them.
+#
+# Ports are published on 127.0.0.1 only, and must match qdrant_url and database_url
+# in configs/base.yaml (tests/unit/test_compose.py checks they agree). Both services
+# require credentials, read from .env or the environment, and compose refuses to start
+# without them: RAGFORGE_QDRANT_API_KEY and RAGFORGE_DATABASE_PASSWORD. Even on
+# 127.0.0.1, an open Qdrant could be read by any web page in the developer's browser.
+
+name: ragforge
+
+services:
+  qdrant:
+    profiles: [core]
+    image: qdrant/qdrant:v1.20.1  # matches qdrant-client in uv.lock
+    ports:
+      - "127.0.0.1:6333:6333"  # HTTP
+      - "127.0.0.1:6334:6334"  # gRPC
+    environment:
+      QDRANT__SERVICE__API_KEY: ${RAGFORGE_QDRANT_API_KEY:?set RAGFORGE_QDRANT_API_KEY in .env (see .env.example)}
+      QDRANT__SERVICE__ENABLE_CORS: "false"  # no cross-origin reads from browser pages
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # Readiness, not just an open port. The image has no curl or wget, so bash's
+      # /dev/tcp sends the request; /readyz needs no API key.
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333
+          && printf "GET /readyz HTTP/1.0\r\n\r\n" >&3
+          && head -1 <&3 | grep -q " 200"'
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  postgres:
+    profiles: [core]
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ragforge  # database_user in configs/base.yaml
+      # The database named in database_url.
+      POSTGRES_DB: ragforge
+      POSTGRES_PASSWORD: ${RAGFORGE_DATABASE_PASSWORD:?set RAGFORGE_DATABASE_PASSWORD in .env (see .env.example)}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # postgres:18 keeps its data under /var/lib/postgresql/<major>, so mount the parent.
+      - pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ragforge -d ragforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:
+  pg_data:

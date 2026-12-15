@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
@@ -106,14 +107,45 @@ def test_explicit_env_without_a_file_is_an_error(
         Settings.load()
 
 
-def test_secret_in_yaml_is_rejected_without_echoing_it(configs: Path) -> None:
-    (configs / "base.yaml").write_text("llm_api_key: sk-hunter2\n")
+@pytest.mark.parametrize("key", ["llm_api_key", "qdrant_api_key", "database_password"])
+def test_secret_in_yaml_is_rejected_without_echoing_it(configs: Path, key: str) -> None:
+    (configs / "base.yaml").write_text(f"{key}: sk-hunter2\n")
 
-    with pytest.raises(ConfigError, match=r"base\.yaml.*llm_api_key") as exc:
+    with pytest.raises(ConfigError, match=rf"base\.yaml.*{key}") as exc:
         Settings.load()
 
     assert "hunter2" not in str(exc.value)
-    assert "RAGFORGE_LLM_API_KEY" in str(exc.value)  # says where it belongs instead
+    assert f"RAGFORGE_{key.upper()}" in str(exc.value)  # says where it belongs instead
+
+
+def test_database_url_with_a_password_in_yaml_is_rejected(configs: Path) -> None:
+    (configs / "base.yaml").write_text("database_url: postgresql://app:hunter2@db/rag\n")
+
+    with pytest.raises(ConfigError, match=r"database_url.*RAGFORGE_DATABASE_URL") as exc:
+        Settings.load()
+
+    assert "hunter2" not in str(exc.value)
+
+
+def test_service_urls_default_to_the_local_compose_stack(configs: Path) -> None:
+    settings = Settings.load()
+
+    assert settings.qdrant_url == "http://localhost:6333"
+    assert settings.database_url == "postgresql://localhost:5432/ragforge"
+    assert settings.database_user == "ragforge"
+    assert settings.qdrant_api_key is None
+    assert settings.database_password is None
+
+
+def test_service_secrets_come_from_the_environment(
+    configs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAGFORGE_DATABASE_PASSWORD", "hunter2")
+
+    password = Settings.load().database_password
+
+    assert password is not None and password.get_secret_value() == "hunter2"
+    assert "hunter2" not in repr(Settings.load())
 
 
 @pytest.mark.parametrize(
@@ -218,6 +250,56 @@ def test_invalid_value_in_yaml_fails_validation(configs: Path) -> None:
         Settings.load()
 
 
+# --- RAGFORGE_CONFIG_DIR ---
+
+
+def test_config_dir_env_var_selects_the_config_folder(
+    configs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (configs / "base.yaml").write_text("top_k: 3\n")  # the cwd's configs/, not chosen
+    elsewhere = tmp_path / "deploy" / "configs"
+    elsewhere.mkdir(parents=True)
+    (elsewhere / "base.yaml").write_text("top_k: 7\n")
+    monkeypatch.setenv("RAGFORGE_CONFIG_DIR", str(elsewhere))
+
+    assert Settings.load().top_k == 7
+
+
+def test_config_dir_env_var_can_come_from_dotenv(configs: Path, tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "base.yaml").write_text("top_k: 7\n")
+    Path(".env").write_text(f"RAGFORGE_CONFIG_DIR={elsewhere}\n")
+
+    assert Settings.load().top_k == 7
+
+
+def test_config_dir_argument_overrides_the_env_var(
+    configs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (configs / "base.yaml").write_text("top_k: 3\n")
+    monkeypatch.setenv("RAGFORGE_CONFIG_DIR", str(tmp_path / "missing"))
+
+    assert Settings.load(config_dir=configs).top_k == 3
+
+
+def test_config_dir_env_var_pointing_at_no_folder_is_an_error(
+    configs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAGFORGE_CONFIG_DIR", str(tmp_path / "typo"))
+
+    with pytest.raises(ConfigError, match=r"RAGFORGE_CONFIG_DIR=.*typo.*not a folder"):
+        Settings.load()
+
+
+def test_without_config_dir_env_var_configs_is_relative_to_the_cwd(
+    configs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (configs / "base.yaml").write_text("top_k: 3\n")
+
+    assert Settings.load().top_k == 3
+
+
 def test_load_does_not_leak_yaml_into_plain_settings(configs: Path) -> None:
     (configs / "base.yaml").write_text("top_k: 3\n")
     Settings.load()
@@ -244,6 +326,13 @@ def test_shipped_staging_config_differs_from_dev(configs: Path) -> None:
     )
 
 
+def test_shipped_base_yaml_lists_every_setting_except_secrets() -> None:
+    listed = set(yaml.safe_load((REPO / "configs" / "base.yaml").read_text()))
+    secrets = {"llm_api_key", "qdrant_api_key", "database_password"}
+
+    assert listed == set(Settings.model_fields) - secrets
+
+
 def test_env_example_lists_every_env_var_with_no_values() -> None:
     entries = {}
     for line in (REPO / ".env.example").read_text().splitlines():
@@ -252,7 +341,9 @@ def test_env_example_lists_every_env_var_with_no_values() -> None:
             name, _, value = line.partition("=")
             entries[name.strip()] = value.strip()
 
-    expected = {"RAG_ENV"} | {f"RAGFORGE_{name.upper()}" for name in Settings.model_fields}
+    expected = {"RAG_ENV", "RAGFORGE_CONFIG_DIR"} | {
+        f"RAGFORGE_{name.upper()}" for name in Settings.model_fields
+    }
     assert set(entries) == expected
     assert all(value == "" for value in entries.values()), entries
 
@@ -276,6 +367,18 @@ def test_ask_reads_the_layered_config(docs: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "1. docs/" in result.output
     assert "2. docs/" not in result.output
+
+
+def test_ask_reports_a_bad_config_dir_in_one_line(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAGFORGE_CONFIG_DIR", str(tmp_path / "typo"))
+
+    result = runner.invoke(ragforge.app, ["ask", str(docs), "anything"])
+
+    assert result.exit_code == 2
+    assert "RAGFORGE_CONFIG_DIR" in result.output
+    assert "Traceback" not in result.output
 
 
 def test_ask_reports_a_bad_config_in_one_line(docs: Path) -> None:

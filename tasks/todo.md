@@ -85,15 +85,16 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 **Scope:** S
 
 ## Checkpoint 1a: After Tasks 1a–1b
-- [ ] `/verify` + `make lint test` pass (ruff + mypy)
-- [ ] CLAUDE.md diff reviewed by the human
+- [x] `/verify` + `make lint test` pass (ruff + mypy)
+- [x] CLAUDE.md diff reviewed by the human (approved 2026-12-15)
 
 ### Task 2a: Local infrastructure (docker-compose) + service config
+**Status:** Done 2026-12-15. `database_user` became its own setting: the YAML check rejects any user part in a URL (a token can sit there), so `database_url` carries host, port and database only. Verified with a throwaway compose project: both services healthy in about 19s, and a Qdrant collection plus a Postgres row survived `down` + `up`.
 **Description:** Add `docker-compose.yml` with a `core` profile holding only what V1 uses (Qdrant server, Postgres), with `make up`/`make down`. Redis and OpenSearch join `core` in the tasks that first use them (9 and 11); the `obs` profile (Jaeger, Prometheus, Grafana) comes with Tasks 23–24. Add the service settings and close Task 1a's review follow-ups: flat fields (`qdrant_url`, `qdrant_api_key`, `database_url`), a `RAGFORGE_CONFIG_DIR` override so the API and containers find `configs/` from any working directory, and secrets (`qdrant_api_key`, the database password) only from env. The Postgres schema moves to Task 3b, where it is first used.
 **Acceptance criteria:**
-- [ ] `make up` brings up Qdrant and Postgres healthy; `make down` stops them without deleting volumes
-- [ ] Service URLs come from `Settings` and are listed in `configs/base.yaml` and `.env.example`; compose and code hardcode none
-- [ ] `RAGFORGE_CONFIG_DIR` selects the config folder (tested), and `ragforge ask` still works with no YAML files
+- [x] `make up` brings up Qdrant and Postgres healthy; `make down` stops them without deleting volumes
+- [x] Service URLs come from `Settings` and are listed in `configs/base.yaml` and `.env.example`; compose and code hardcode none
+- [x] `RAGFORGE_CONFIG_DIR` selects the config folder (tested), and `ragforge ask` still works with no YAML files
 **Verification:** `/verify`; manual check: `make up`, `docker compose ps` shows all healthy, `make down && make up` keeps the data
 **Dependencies:** Task 1b
 **Files:** `docker-compose.yml`, `Makefile`, `src/ragforge/config.py`, `configs/base.yaml`, `.env.example`, `tests/unit/test_config.py`
