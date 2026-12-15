@@ -10,6 +10,10 @@ A wrapper over the agent-skills lifecycle. Each stage delegates to the skill or
 agent named below. This file adds three things: the **order**, the **gates**
 between stages, and the **ragforge rules** that apply at every stage.
 
+Each stage has a main skill, which always runs, and "when …" skills, which run
+only when their trigger matches the task. Say which conditional skills you used.
+The full map of all 26 agent-skills skills is under *Skill coverage* at the end.
+
 ```
  1 spec ─▶ 2 plan ─▶ 3 build ─▶ 4 test ─▶ 5 constraints ─▶ 6 review
                         ▲                                      │
@@ -74,6 +78,9 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - `SPEC.md` exists and the work changes it → write a delta spec `SPEC-<slug>.md`; never overwrite `SPEC.md`.
 - List your assumptions first. The spec needs Objective, Commands, Structure,
   Code Style, Testing, Boundaries, Success Criteria and Out of Scope.
+- When the idea is still vague (no clear user or problem): `agent-skills:idea-refine` first.
+- When the request is underspecified (no "for whom" or "why"): `agent-skills:interview-me`,
+  one question at a time, before writing the spec.
 - ⛔ Present the spec and its open questions. On approval, set `Status: approved (<date>)`.
 
 ### 2 plan: how to build it
@@ -81,6 +88,9 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - Use vertical slices: each task touches at most about 5 files, has acceptance
   criteria and a verification step, and a checkpoint follows every 2–3 tasks.
 - If `tasks/todo.md` has unchecked tasks for *different* work, stop and ask. Never overwrite it.
+- When the plan makes an architecture decision (a store, a protocol, a deploy
+  shape): record it with `agent-skills:documentation-and-adrs` in `tasks/plan.md`
+  (or `docs/adr/` if the user wants ADR files).
 - ⛔ The user approves the plan.
 
 ### 3 build: one slice at a time
@@ -93,17 +103,36 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - Tests never load a real model: monkeypatch `ragforge.make_embedder` with
   `FakeEmbedder`, as in `tests/unit/test_embedded.py`.
 - Keep to the task. Note anything else you spot under "follow-ups"; don't fix it here.
+- Conditional skills, by what the task touches:
+  - A new endpoint, Protocol, CLI command or config field (e.g. Task 2b's
+    FastAPI routes): `agent-skills:api-and-interface-design`.
+  - A library API you haven't verified (Qdrant, FastAPI, pydantic-settings,
+    sentence-transformers): `agent-skills:source-driven-development`. Check the
+    official docs for the pinned version before writing the call.
+  - A risky or hard-to-reverse decision (auth, migrations, data deletion):
+    `agent-skills:doubt-driven-development`, as `/build` does.
+  - A database schema change (from Task 3b): `agent-skills:deprecation-and-migration`
+    (expand/contract). Schema changes are an ask-first item.
+  - Logging, metrics or tracing: `agent-skills:observability-and-instrumentation`.
+  - `.github/workflows`, Dependabot or the Dockerfile: `agent-skills:ci-cd-and-automation`.
+    CI changes are an ask-first item.
+  - HTML, JS or CSS (Task 37 admin UI): `agent-skills:frontend-ui-engineering`.
+  - A test fails, or something behaves unexpectedly: `agent-skills:debugging-and-error-recovery`.
+    Find the root cause before changing code.
 
 ### 4 test: prove it works
 - Skill: `agent-skills:test-driven-development`. Agent: `test-engineer`, for a coverage-gap pass on a medium or larger change.
 - Run `/verify` (ruff check, ruff format --check, mypy, pytest), which matches `make lint test`.
+- When the change renders in a browser: `agent-skills:browser-testing-with-devtools`
+  (needs the chrome-devtools MCP server), as `/test` does.
 - Tick each acceptance criterion in `tasks/todo.md` only with evidence (a test
   name or command output). Manual checks are reported to the user as
   "needs your check", never ticked on their behalf.
 
 ### 5 constraints: the quality bar
 - Skill: `agent-skills:constraint-driven-development`.
-- If `CONSTRAINTS.md` is missing, set it up once. ⛔ That needs an interview with the user, so it's a gate.
+- If `CONSTRAINTS.md` is missing, set it up once, interviewing the user with
+  `agent-skills:interview-me`. ⛔ That interview is a gate.
 - Otherwise, run a **guard** on the diff: no new `# type: ignore` or `noqa`,
   no skipped or deleted tests, no weaker assertions, no lowered thresholds
   (including the 300-line embedded-mode budget), and no unfinished stubs.
@@ -111,8 +140,12 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 
 ### 6 review: improve code health
 - Skill: `agent-skills:code-review-and-quality`. Agent: `code-reviewer` (CLAUDE.md requires it before committing).
-- Add the `security-auditor` agent when the diff touches auth, config or
-  secrets, input from users or documents, network calls, or dependencies.
+- When the diff touches auth, config or secrets, input from users or documents,
+  network calls, or dependencies: also apply `agent-skills:security-and-hardening`
+  and run the `security-auditor` agent, as `/review` does.
+- When the diff is on a hot path (embedding, retrieval, `/v1/query`): check it
+  with `agent-skills:performance-optimization`, as `/review` does. Flag a
+  regression only with a measurement.
 - Fix Critical and Required findings. List Optional findings and nits for the user; don't apply them unasked.
 - Re-run `/verify` after any fixes.
 
@@ -142,6 +175,11 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
   - Commit: `git add <only this task's files>`, then `git commit -s -m "<type>: <summary> (Task <id>)"`, then `git push -u origin <branch>`.
   - PR: `gh pr create`. The body has a Summary that references the task and
     spec section, and a Test plan. No Claude attribution.
+- Follow `agent-skills:git-workflow-and-versioning` for commit messages, PR
+  scope and, at release time, the version bump and changelog.
+- When the change adds or alters a command, endpoint, setting or make target:
+  update the README and CLAUDE.md with `agent-skills:documentation-and-adrs`.
+  The README still describes planned features, so mark what is now real.
 - Watch CI with `gh pr checks <n> --watch`. If it fails, find the root cause
   (`agent-skills:debugging-and-error-recovery`) and push a fix.
 - ⛔ Merge only when the user says to (squash). Then `git checkout main && git pull`,
@@ -158,3 +196,43 @@ Report in at most 5 lines:
 - the next stage
 
 Finish the turn with the single question the user needs to answer.
+
+## Skill coverage
+
+Every agent-skills skill (v0.6.19) and agent, and where it runs. Stages 1–10
+match the plugin's commands `/spec`, `/plan`, `/build`, `/test`,
+`/constraints`, `/review`, `/webperf`, `/a11y`, `/code-simplify`, `/ship`.
+
+| Skill or agent | Stage | When |
+|---|---|---|
+| spec-driven-development | 1 | always |
+| idea-refine | 1 | the idea is vague |
+| interview-me | 1, 5 | the request is underspecified; the CONSTRAINTS.md setup |
+| planning-and-task-breakdown | 2 | always |
+| documentation-and-adrs | 2, 10 | an architecture decision; a user-facing change |
+| incremental-implementation | 3 | always |
+| test-driven-development | 3, 4 | always |
+| api-and-interface-design | 3 | a new endpoint, Protocol, CLI command or config field |
+| source-driven-development | 3 | an unverified library API |
+| doubt-driven-development | 3 | a risky or hard-to-reverse decision |
+| deprecation-and-migration | 3 | a schema change or removing a feature |
+| observability-and-instrumentation | 3 | logging, metrics or tracing |
+| ci-cd-and-automation | 3 | CI, Dependabot or Docker build files |
+| frontend-ui-engineering | 3 | HTML, JS or CSS |
+| debugging-and-error-recovery | 3, 10 | a failing test or CI job |
+| browser-testing-with-devtools | 4 | the change renders in a browser |
+| constraint-driven-development | 5 | always |
+| code-review-and-quality | 6 | always |
+| security-and-hardening | 6 | auth, config, secrets, input, network, dependencies |
+| performance-optimization | 6, 7 | a hot path; any UI change |
+| accessibility-engineering | 8 | any UI change |
+| code-simplification | 9 | the diff has code |
+| shipping-and-launch | 10 | always |
+| git-workflow-and-versioning | 10 | always |
+| context-engineering | — | not a stage: use it when a session's context gets stale or after a long compaction |
+| using-agent-skills | — | not used: this file replaces it as the router |
+| code-reviewer (agent) | 6, 10 | always |
+| security-auditor (agent) | 6, 10 | 6 conditional; 10 always (fan-out) |
+| test-engineer (agent) | 4, 10 | 4 for medium or larger changes; 10 always |
+| web-performance-auditor (agent) | 7 | any UI change |
+| accessibility-auditor (agent) | 8 | any UI change |
