@@ -1,8 +1,39 @@
+import logging
 from functools import cached_property
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
+
+
+# The Hub sends the HF_TOKEN nag as an X-HF-Warning header, logged by this (private)
+# module's logger. If huggingface_hub renames it, the filter just stops applying.
+HUB_HTTP_LOGGER = "huggingface_hub.utils._http"
+
+
+def _drop_token_nag(record: logging.LogRecord) -> bool:
+    """Drop only the "unauthenticated requests ... set a HF_TOKEN" notice; keep retries."""
+    message = record.getMessage()
+    return not ("unauthenticated requests" in message and "HF_TOKEN" in message)
+
+
+def quiet_model_loading() -> None:
+    """Hide the "Loading weights" bar and the Hub's HF_TOKEN nag, shown on every run.
+
+    The download bar and retry warnings stay, so a slow first run doesn't look frozen.
+    """
+    import huggingface_hub.utils
+    import transformers.utils.logging
+
+    # Turning off the transformers bar turns off the Hub's bars too, so turn the
+    # download bar back on, unless the user had already turned it off.
+    hub_bars_were_on = not huggingface_hub.utils.are_progress_bars_disabled()
+    transformers.utils.logging.disable_progress_bar()
+    if hub_bars_were_on:
+        huggingface_hub.utils.enable_progress_bars()
+    hub_http = logging.getLogger(HUB_HTTP_LOGGER)
+    if _drop_token_nag not in hub_http.filters:
+        hub_http.addFilter(_drop_token_nag)
 
 
 class SentenceTransformerEmbedder:
@@ -16,6 +47,7 @@ class SentenceTransformerEmbedder:
     def _model(self) -> "SentenceTransformer":
         from sentence_transformers import SentenceTransformer
 
+        quiet_model_loading()
         return SentenceTransformer(self._model_name, device="cpu")
 
     @property
