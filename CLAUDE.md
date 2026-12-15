@@ -10,8 +10,8 @@ ragforge: a production-grade RAG system built step by step. Stack: Typer CLI and
 ## Tooling
 - Use uv for everything: `uv run <cmd>`, `uv add <pkg>`, `uv add --dev <pkg>`. Never use `pip install`, and don't hand-edit `uv.lock`.
 - torch comes from the CPU-only PyTorch index (`[tool.uv.sources]` in pyproject.toml). Don't add CUDA wheels.
-- `make` targets wrap uv: `make install`, `make lint` (ruff check + format check + mypy), `make format` (auto-fix), `make test`, `make check` (lint + test). `make help` lists these. README targets for later tasks (`up`, `down`, `api`, `ingest`, `eval`, `worker`, `build`, …) exist as stubs that exit 2 and name the task that adds them.
-- mypy runs in strict mode on `src/` and `tests/` (config in `pyproject.toml`), locally, in pre-commit and in CI. Fix type errors rather than adding `# type: ignore`.
+- `make` targets wrap uv: `make install`, `make lint` (ruff check + format check + mypy), `make format` (auto-fix), `make test`, `make check` (lint + test), `make up` / `make down` (services), `make api` (API with reload). `make help` lists these. README targets for later tasks (`ingest`, `eval`, `worker`, `build`, …) exist as stubs that exit 2 and name the task that adds them.
+- mypy runs in strict mode on `src/`, `tests/` and `apps/` (config in `pyproject.toml`), locally, in pre-commit and in CI. Fix type errors rather than adding `# type: ignore`.
 - pre-commit: `uv run pre-commit install` once; hooks run ruff, mypy and file hygiene checks through the project's uv environment.
 - Run `/verify` (lint, format check, mypy, tests) before finishing a task.
 - Single test: `uv run pytest tests/unit/test_embedded.py::<test_name> -q`.
@@ -24,6 +24,11 @@ ragforge: a production-grade RAG system built step by step. Stack: Typer CLI and
 - `LocalQdrantIndex.sync` is incremental: one collection per embedding model; points are scoped by `root` (the resolved indexed folder) and carry `VERSION_FIELDS` (file sha256 + chunk settings). A file is re-embedded only when one of those changes; deleted files and newly non-UTF-8 files have their points dropped. Point IDs are deterministic (uuid5), so re-indexing never duplicates.
 - `SentenceTransformerEmbedder` imports torch lazily so the CLI starts fast. Don't import torch/sentence-transformers at module level.
 - Tests never load a real model: they monkeypatch `ragforge.make_embedder` with a hashed bag-of-words `FakeEmbedder` and point `RAGFORGE_INDEX_DIR` at a tmp dir. Fixture docs are in `tests/fixtures/corpus/`. Follow the same pattern for new CLI tests.
+
+## API (Task 2b)
+- `ragforge.api.create_app()` builds the FastAPI app; `apps/api/main.py` is only the uvicorn entry point (`make api`, 127.0.0.1:8000, docs at `/docs`). Put API code in `src/ragforge/api/`, not in `apps/`.
+- `/healthz` touches nothing. `/readyz` runs every `Check` (an async callable that raises `DependencyError("<short reason>")`) concurrently with a 2 s timeout and answers 503 naming the failures. Reasons are fixed labels (`unreachable`, `auth failed`, `not ready`, `timeout`, `error`); never return exception text, which can hold hosts or secrets.
+- The Qdrant check calls `/collections` as well as `/readyz`, because Qdrant serves `/readyz` without the API key. Tests pass fake checks to `create_app(checks=...)`, and an `httpx.MockTransport` to `qdrant_check`; they never need Docker.
 
 ## Local services & config
 - Embedded mode (above) needs no services. The production stack's services are defined in `docker-compose.yml` (profile `core`: Qdrant server + Postgres, ports on 127.0.0.1 only). `make up` starts them and waits until healthy; `make down` stops them and keeps the volumes. `make up` needs `RAGFORGE_QDRANT_API_KEY` and `RAGFORGE_DATABASE_PASSWORD` in `.env` (both services require credentials, even locally). If the services are needed and down, ask the user to run `make up` (or `/qdrant-up`). Never delete the volumes (`down -v`) unless the user asks.

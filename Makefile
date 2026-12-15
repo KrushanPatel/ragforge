@@ -37,8 +37,10 @@ down: ## Stop the local services; data volumes are kept
 	RAGFORGE_DATABASE_PASSWORD=$${RAGFORGE_DATABASE_PASSWORD:-unused} \
 	docker compose --profile core down
 
+api: ## Serve the API on 127.0.0.1:8000 with reload (docs at /docs; /readyz needs `make up`)
+	uv run uvicorn apps.api.main:app --reload --reload-dir src --reload-dir apps --host 127.0.0.1 --port 8000
+
 # Planned targets from the README. Each fails clearly until its task lands.
-api: ; @$(call planned,Task 2b)
 ingest: ; @$(call planned,Task 3a)
 eval: ; @$(call planned,Task 5)
 worker: ; @$(call planned,Task 9)
