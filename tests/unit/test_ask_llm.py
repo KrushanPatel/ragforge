@@ -119,6 +119,22 @@ def test_network_failures_raise_one_line_errors(error: Exception, message: str) 
         _client(handler).complete([{"role": "user", "content": "hi"}])
 
 
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://host:abc/v1",
+        "http://[::1",
+        "http://user:hunter2@exa\x00mple/v1",
+        "http://u:hunter2@hunter2@h:abc/v1",
+        "http://us er:hunter2@h\nx/v1",
+    ],
+)
+def test_malformed_base_url_raises_a_one_line_error(base_url: str) -> None:
+    with pytest.raises(LLMError, match="invalid RAGFORGE_LLM_BASE_URL") as e:
+        ChatClient(base_url, "m").complete([{"role": "user", "content": "hi"}])
+    assert "\n" not in str(e.value) and "hunter2" not in str(e.value)
+
+
 def test_errors_never_show_credentials_in_the_url() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401)

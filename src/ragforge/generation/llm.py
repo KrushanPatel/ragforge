@@ -17,15 +17,18 @@ SYSTEM_PROMPT = (
 # A `code span` (left alone, so `arr[5]` survives), or a citation like "[2]" or "[1, 3]"
 # with the spaces before it, so a removed citation leaves no gap and no joined lines.
 CITATION = re.compile(r"(`[^`\n]*`)|([ \t]*)\[(\d+(?:[ \t]*,[ \t]*\d+)*)\]")
-# The "user:pass@" part of a URL, kept out of error messages.
-USERINFO = re.compile(r"(://)[^/@\s]*@")
+# The "user:pass@" part of a URL, kept out of error messages. Greedy up to the last "@"
+# before the first "/", so a password containing "@", spaces or newlines is removed whole.
+USERINFO = re.compile(r"(://)[^/]*@")
 
 
 class LLMError(Exception):
     """Any failure to get an answer, as a one-line message for the CLI."""
 
     def __init__(self, message: str) -> None:
-        super().__init__(USERINFO.sub(r"\1", message))
+        # Collapse whitespace after redacting, so a newline in a malformed URL can't
+        # split the message (or hide userinfo from the pattern).
+        super().__init__(" ".join(USERINFO.sub(r"\1", message).split()))
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,8 @@ class ChatClient:
             raise LLMError(f"{self._url} returned HTTP {e.response.status_code}") from None
         except httpx.HTTPError as e:
             raise LLMError(f"can't reach {self._url}: {e}") from None
+        except httpx.InvalidURL as e:  # not an HTTPError subclass
+            raise LLMError(f"invalid RAGFORGE_LLM_BASE_URL {self._url}: {e}") from None
         except (ValueError, LookupError, TypeError):
             raise LLMError(f"unexpected response from {self._url}") from None
         if not isinstance(content, str) or not content.strip():
