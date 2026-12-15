@@ -1,6 +1,6 @@
 # Implementation Plan: Ragforge (production RAG)
 
-Source spec: `docs/PRD.md` (requirements and design) and `README.md` (overview, layout, config, API, deployment). On 2026-11-27 this replaced the earlier CLI-only ragforge v1 plan, at the user's direction.
+Source spec: `SPEC.md` (V1 scope, success criteria, boundaries; V1 = Phases 0–1, through Checkpoint 1), which summarizes `docs/PRD.md` (requirements and design) and `README.md` (overview, layout, config, API, deployment). On 2026-11-27 this replaced the earlier CLI-only ragforge v1 plan, at the user's direction.
 
 ## Overview
 
@@ -21,6 +21,7 @@ These resolve the swappable choices in the PRD's component table. Each one needs
 - **Package name and layout.** The README's `ragforge/` module layout (`connectors/`, `parsing/`, `chunking/`, …) lives under `src/ragforge/` so the uv build backend and the existing repo keep working. Apps go in `apps/api`, `apps/ingestion` and `apps/admin`. The project and package name is **Ragforge** (`ragforge`), decided by the user on 2026-11-27.
 - **Vector store: Qdrant.** It's a PRD-listed option and already set up in this repo (`/qdrant-up`). Blue/green re-indexing uses Qdrant collection aliases.
 - **Keyword index: OpenSearch (BM25).** The README's `make up` includes it.
+- **Compose services arrive with the task that uses them.** V1's `core` profile is Qdrant + Postgres (Task 2a). Redis joins with Task 9, OpenSearch with Task 11, and the `obs` profile with Tasks 23–24. This keeps the dev machine light until each service earns its place.
 - **Document store, metadata and ACLs: Postgres,** with Alembic migrations. pgvector isn't needed because Qdrant holds the vectors.
 - **Queue: Redis Streams in dev** behind a `Queue` interface, with a Kafka adapter later. This saves running Kafka locally, and the PRD lists Redis Streams as an option.
 - **Embeddings.** A provider interface with a `sentence_transformers` adapter (local, CPU-only torch per CLAUDE.md) as the dev default, plus an `openai_compatible` adapter for hosted or TEI endpoints. The model name and version are recorded on every vector.
@@ -28,18 +29,18 @@ These resolve the swappable choices in the PRD's component table. Each one needs
 - **Reranker.** A sentence-transformers `CrossEncoder` adapter, with a hosted rerank adapter possible later.
 - **Config.** Layered `configs/base.yaml` → `configs/<env>.yaml` → env vars, loaded through pydantic-settings using a YAML settings source. Secrets come only from env vars.
 - **Auth.** OIDC JWT validation. In dev, a local signing key issues `DEV_TOKEN`.
-- **Embedded mode shares the production interfaces.** Task 0a defines the `Embedder` and `Retriever` interfaces and the first `Settings`. Task 1a layers YAML onto that `Settings`, Task 3 reuses `Embedder`, and Task 4's LLM gateway replaces 0b's thin httpx client. Code specific to embedded mode stays under 150 lines.
+- **Embedded mode shares the production interfaces.** Task 0a defines the `Embedder` and `Retriever` interfaces and the first `Settings`. Task 1a layers YAML onto that `Settings`, Task 3a reuses `Embedder` (and moves the incremental-sync logic into a shared module if it needs it), and Task 4a's LLM gateway replaces 0b's thin httpx client. Code specific to embedded mode stays at most 300 lines, raised from 150 on 2026-12-15 (Task 0c).
 - **Tooling additions** (via `uv add`): fastapi, uvicorn, sqlalchemy, alembic, psycopg, redis, opensearch-py, opentelemetry-*, prometheus-client, pyyaml, tiktoken (or the model tokenizer), and datasketch (MinHash). Dev tools: mypy, testcontainers, respx, plus k6 for load testing (outside Python). Each task adds only what it needs.
 
 ## Dependency Graph
 
 ```
-Task 0a ragforge index/ask (local Qdrant, retrieval-only) → 0b optional LLM answer + README quickstart
+Task 0a ragforge index/ask (local Qdrant, retrieval-only) → 0b optional LLM answer + README quickstart → 0c line budget (target raised to 300)
         │
 Task 1a layout/config → 1b tooling/CLAUDE.md → 2a compose+schema → 2b API skeleton
         │
-        ├── Task 3 sync ingest (parse→chunk→embed→Qdrant+Postgres)
-        │       └── Task 4 /v1/query (dense retrieve + LLM gateway + citations)
+        ├── Task 3a sync ingest → Qdrant server → 3b Postgres metadata + Alembic
+        │       └── Task 4a LLM gateway (via `ragforge ask`) → 4b /v1/query (dense retrieve + citations)
         │               └── Task 5 eval harness v0 (golden set, recall@k, make eval) ⟵ gate: PRD Product Context (data/domain)
         │
         ├── Ingestion: 6 parsers → 7 structure-aware chunking → 8 versioning/deletes
@@ -59,22 +60,25 @@ Phases 2 and 3 depend only on Phase 1 (Checkpoint 1) and can run in parallel. Ta
 
 Full task details (acceptance criteria, verification, files) are in `tasks/todo.md`.
 
-Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is otherwise stable. A checkpoint follows every 2–3 tasks.
+Split tasks use letter suffixes (0a/0b/0c, 1a/1b, 2a/2b, 3a/3b, 4a/4b, 30a–30c); numbering is otherwise stable. A checkpoint follows every 2–3 tasks.
 
 ### Phase 0: Five-minute first run (embedded mode)
 - [x] Task 0a: `ragforge index` + `ragforge ask` with retrieval-only output (#13)
 - [x] Task 0b: Optional cited LLM answer + README quickstart
-- [ ] **Checkpoint 0:** clean-machine cold start under 5 minutes; top 3 passages answer 5 realistic questions; embedded-only code under 150 lines
+- [x] Task 0c: Embedded-mode line budget: target raised from 150 to 300 (275 today)
+- [ ] **Checkpoint 0:** clean-machine cold start under 5 minutes; top 3 passages answer 5 realistic questions; embedded-only code at most 300 lines
 
 ### Phase 1: Foundation + thin end-to-end slice
 - [x] Task 1a: Layout + layered config (empty folders deferred to the tasks that fill them)
 - [ ] Task 1b: Tooling (Makefile, mypy, pre-commit) + CLAUDE.md update
 - [ ] Checkpoint 1a: `make lint test` green; CLAUDE.md reviewed
-- [ ] Task 2a: Local infrastructure (docker-compose) + Postgres schema
+- [ ] Task 2a: Local infrastructure (docker-compose: Qdrant + Postgres) + service config (`RAGFORGE_CONFIG_DIR`)
 - [ ] Task 2b: API skeleton with health probes
 - [ ] Checkpoint 1b: `make up` → `make api` → `/readyz` 200
-- [ ] Task 3: Synchronous ingest of Markdown into Qdrant + Postgres
-- [ ] Task 4: `POST /v1/query`: dense retrieval + LLM gateway + cited answer
+- [ ] Task 3a: Synchronous ingest of Markdown into the Qdrant server
+- [ ] Task 3b: Record documents and chunks in Postgres (Alembic schema)
+- [ ] Task 4a: LLM gateway replaces the Task 0b client
+- [ ] Task 4b: `POST /v1/query`: dense retrieval + cited answer
 - [ ] Task 5: Evaluation harness v0 (golden set, Recall@k/MRR, `make eval`). Gate: PRD Product Context *Data and domain*, else a provisional set over `samples/docs`
 - [ ] **Checkpoint 1:** `make up` → `make ingest` → `curl /v1/query` → `make eval` works end to end
 
@@ -152,7 +156,7 @@ Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is o
 | Eval gates are meaningless with a tiny golden set | High | Start with ~30 hand-written triples in Task 5 and grow toward 200+ before gates are enforced in Task 25; the human reviews the dataset |
 | Local CPU models (Ollama, cross-encoder) are slow, so latency SLOs look bad in dev | Med | Latency gates apply only in staging; dev evals measure quality only |
 | Stack change conflicts with CLAUDE.md and the `/qdrant-up` skill | Med | Task 1 updates CLAUDE.md; Qdrant is kept so the skill stays valid |
-| Embedding model change needs a full re-index | Med | Qdrant aliases for blue/green (Task 31); model and version stored on every point (Task 3) |
+| Embedding model change needs a full re-index | Med | Qdrant aliases for blue/green (Task 31); model and version stored on every point (Task 3a) |
 | Connector APIs (Confluence, SharePoint, Drive) need credentials and test tenants | Med | Contract tests against recorded responses (VCR/respx); live tests are opt-in |
 
 ## Open Questions

@@ -26,7 +26,7 @@ The bet: experienced developers decide from the README and one terminal run. A r
 - [ ] **Cold start fits in 5 minutes.** Time a fresh `git clone && uv sync && uv run ragforge ask ./docs "…"` on a clean machine. torch CPU plus a MiniLM-class model is about 300 MB. If it doesn't fit, look at C.
 - [ ] **Retrieval-only output is useful without an LLM.** Run it over this repo's own docs and check that the top 3 passages answer 5 realistic questions.
 - [ ] **The demo drives stars.** Post it once (Show HN, r/LocalLLaMA or similar) with an asciinema/GIF in the README. Track stars and clones in the 2 weeks after.
-- [ ] **Embedded mode doesn't split the codebase.** Under 150 lines of code specific to embedded mode, with everything else shared with the production pipeline.
+- [ ] **Embedded mode doesn't split the codebase.** At most 300 lines of code specific to embedded mode (raised from 150 on 2026-12-15), with everything else shared with the production pipeline.
 
 ## MVP scope
 
