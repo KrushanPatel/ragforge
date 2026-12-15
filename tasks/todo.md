@@ -102,10 +102,11 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 
 ### Task 2b: API skeleton with health probes
 **Description:** Add a FastAPI app in `apps/api` with `/healthz` (liveness) and `/readyz` (pings each configured dependency), plus `make api` (uvicorn with reload).
+**Status:** Done 2026-12-15. The app lives in `ragforge.api` (`apps/api/main.py` is the uvicorn entry point). Checked on a live stack: `/readyz` 200 with both up, 503 naming `postgres` after stopping it, and `auth failed` for a wrong Qdrant key or Postgres password. The last needed `/collections` as well as `/readyz`, because Qdrant serves `/readyz` without the API key.
 **Acceptance criteria:**
-- [ ] `/healthz` returns 200 whenever the process is up
-- [ ] `/readyz` returns 503 naming the failing dependency when one is down, and 200 when all are up
-- [ ] `make api` serves the app with OpenAPI docs at `/docs`
+- [x] `/healthz` returns 200 whenever the process is up
+- [x] `/readyz` returns 503 naming the failing dependency when one is down, and 200 when all are up
+- [x] `make api` serves the app with OpenAPI docs at `/docs`
 **Verification:** `/verify` (readyz tested with fakes); manual check: `make up && make api`, `curl localhost:8000/readyz`, then stop Postgres and see a 503 naming it
 **Dependencies:** Task 2a
 **Files:** `apps/api/main.py`, `Makefile`, `tests/unit/test_health.py`
