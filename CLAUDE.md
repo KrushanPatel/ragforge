@@ -24,7 +24,7 @@ ragforge: a production-grade RAG pipeline (Typer CLI, Qdrant, sentence-transform
 
 ## Local services & config
 - Embedded mode (above) needs no services. The Docker Qdrant server at `http://localhost:6333` is for the production stack; the canonical container setup lives in `.claude/skills/qdrant-up/SKILL.md`. If it's needed and down, ask the user to run `/qdrant-up`.
-- Config goes through pydantic-settings (`ragforge.config.Settings`, env prefix `RAGFORGE_`, plus `.env`). Don't hardcode URLs or keys. Keep `Settings` the single config entry point (Task 1a layers YAML on top of it).
+- Config goes through pydantic-settings: `ragforge.config.Settings.load()` layers `configs/base.yaml` → `configs/$RAG_ENV.yaml` (default `dev`) → `.env` → `RAGFORGE_*` env vars. Secrets (`SecretStr` fields) come only from env; a secret, a URL with credentials or an unknown key in YAML is a `ConfigError`. Don't hardcode URLs or keys. Keep `Settings` the single config entry point, and list every new field in `configs/base.yaml` and `.env.example` (a test checks the latter).
 
 ## Workflow
 - Propose a short plan before implementing each step or feature, and wait for approval before writing code.

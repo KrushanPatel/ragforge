@@ -2,6 +2,7 @@
 
 import hashlib
 import math
+import os
 import re
 import shutil
 from pathlib import Path
@@ -34,13 +35,20 @@ class FakeEmbedder:
 
 
 @pytest.fixture
-def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only defaults and what a test sets: no RAG_ENV or RAGFORGE_* from the developer's
+    shell (so LLM answers stay off unless a test turns them on)."""
+    for name in list(os.environ):
+        if name == "RAG_ENV" or name.startswith("RAGFORGE_"):
+            monkeypatch.delenv(name)
+
+
+@pytest.fixture
+def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env: None) -> Path:
     """A writable copy of the corpus, with the index in tmp_path and the fake embedder."""
     docs = tmp_path / "docs"
     shutil.copytree(CORPUS, docs)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("RAGFORGE_INDEX_DIR", str(tmp_path / ".ragforge"))
-    for name in ("BASE_URL", "MODEL", "API_KEY"):  # answers stay off unless a test sets them
-        monkeypatch.delenv(f"RAGFORGE_LLM_{name}", raising=False)
     monkeypatch.setattr(ragforge, "make_embedder", lambda settings: FakeEmbedder())
     return docs

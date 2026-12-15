@@ -11,6 +11,8 @@ wheels/
 
 # Secrets
 .env
+.env.*
+!.env.example
 
 # Embedded-mode index (ragforge index / ask)
 .ragforge/
