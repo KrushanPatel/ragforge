@@ -1,5 +1,9 @@
 """Settings: configs/base.yaml, then configs/<RAG_ENV>.yaml, then env vars and ``.env``.
 
+The YAML files are read from configs/ in the working directory, or from
+RAGFORGE_CONFIG_DIR when set (an absolute path lets the API and containers find them
+from any working directory; a relative one is resolved against the working directory).
+
 Each layer overrides the one before it. ``Settings.load()`` reads all of them;
 ``Settings()`` reads env vars and ``.env`` only. Secrets come only from env vars.
 An empty env var counts as unset, so to clear a value set in YAML, change the YAML.
@@ -38,10 +42,14 @@ class ConfigError(ValueError):
 
 
 class _Env(BaseSettings):
-    """RAG_ENV, from the environment or ``.env`` (it has no RAGFORGE_ prefix)."""
+    """What load() needs before reading YAML, from the environment or ``.env``.
+
+    Not Settings fields, because YAML can't choose which YAML to read.
+    """
 
     model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
     rag_env: str | None = None
+    ragforge_config_dir: Path | None = None
 
 
 class Settings(BaseSettings):
@@ -63,15 +71,30 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     llm_api_key: SecretStr | None = None
     llm_timeout: float = Field(default=60.0, gt=0)
+    # Services of the production stack (`make up` starts them locally). The URLs carry
+    # no credentials: the API key and the database password come only from env vars.
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: SecretStr | None = None
+    # No user in the URL either: a token can sit in the user part, so YAML rejects any.
+    database_url: str = "postgresql://localhost:5432/ragforge"
+    database_user: str = "ragforge"
+    database_password: SecretStr | None = None
 
     @classmethod
-    def load(cls, env: str | None = None, config_dir: Path = CONFIG_DIR) -> Self:
+    def load(cls, env: str | None = None, config_dir: Path | None = None) -> Self:
         """Merge base.yaml, then <env>.yaml, then env vars and ``.env``.
 
-        env defaults to RAG_ENV, then to "dev". Missing files are skipped, except the
-        file for an environment that was asked for explicitly.
+        env defaults to RAG_ENV, then to "dev". config_dir defaults to
+        RAGFORGE_CONFIG_DIR, then to configs/ in the working directory. Missing files
+        are skipped, except the file for an environment that was asked for explicitly.
         """
-        explicit = env or _Env().rag_env
+        pre = _Env()
+        if config_dir is None and pre.ragforge_config_dir is not None:
+            config_dir = pre.ragforge_config_dir
+            if not config_dir.is_dir():
+                raise ConfigError(f"RAGFORGE_CONFIG_DIR={config_dir} is not a folder")
+        config_dir = config_dir or CONFIG_DIR
+        explicit = env or pre.rag_env
         if explicit and not ENV_NAME.fullmatch(explicit):
             raise ConfigError(f"RAG_ENV={explicit!r} must be a name like dev, staging or prod")
         env_file = config_dir / f"{explicit or DEFAULT_ENV}.yaml"
