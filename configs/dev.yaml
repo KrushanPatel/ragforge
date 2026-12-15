@@ -1,0 +1,2 @@
+# Local development (the default when RAG_ENV is unset). Overrides configs/base.yaml.
+# A slow local model on CPU may need: llm_timeout: 300

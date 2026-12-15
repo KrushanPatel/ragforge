@@ -56,7 +56,7 @@ The default embedding model is `bge-small-en-v1.5` [3].
 …
 ```
 
-Citations to passages that weren't retrieved are removed. If the endpoint fails, you get a one-line error and the passages. The variables can also go in a `.env` file.
+Citations to passages that weren't retrieved are removed. If the endpoint fails, you get a one-line error and the passages. The variables can also go in a `.env` file (see [`.env.example`](.env.example)); non-secret settings can go in [`configs/*.yaml`](configs/base.yaml).
 
 The answer request times out after 60 seconds. A local model running on CPU alone can take longer than that, especially the first time it loads, so raise the limit if you hit the timeout: `export RAGFORGE_LLM_TIMEOUT=300`.
 
@@ -323,6 +323,8 @@ make eval DATASET=evals/datasets/golden_v3.jsonl
 ## Configuration
 
 > **Planned.** This describes the target design. See [`tasks/plan.md`](tasks/plan.md) for when it lands.
+>
+> **Today:** the layering works for the embedded-mode settings. `Settings.load()` reads [`configs/base.yaml`](configs/base.yaml), then `configs/$RAG_ENV.yaml` (default `dev`), then `.env` and `RAGFORGE_*` environment variables, each overriding the one before. A secret, a URL with credentials (`user:pass@`) or an unknown key in YAML is an error. [`.env.example`](.env.example) lists every variable.
 
 Configuration is layered: `configs/base.yaml` → `configs/<env>.yaml` → environment variables. Secrets **only** come from environment variables or a secrets manager — never from YAML files.
 

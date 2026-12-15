@@ -48,11 +48,12 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 ## Phase 1: Foundation + thin end-to-end slice
 
 ### Task 1a: Layout + layered config
+**Status:** Layered config done. The empty `apps/`, `prompts/`, `evals/`, `deploy/` and `tests/{integration,load}` folders are deferred: each is created by the task that first puts something in it. Started while Checkpoint 0 was still open (by choice); Checkpoint 0 stays unticked. Follow-ups for Task 2a (from the code review): keep service settings flat (`qdrant_url`, `qdrant_api_key`) or make the YAML secret/unknown-key checks recurse into nested models; configs/ is found relative to the working directory, so an API or container needs a `RAGFORGE_CONFIG_DIR` override (or a warning when `base.yaml` is missing); rank `file_secret_settings` above the YAML layers if Docker secrets are used.
 **Description:** Create the README module layout under `src/ragforge/` and the `apps/`, `configs/`, `prompts/`, `evals/`, `deploy/`, `tests/{unit,integration,load}` directories. Extend Task 0a's `Settings` into a layered config: `configs/base.yaml` → `<env>.yaml` → env vars, typed with pydantic-settings, with secrets taken only from env and `RAG_ENV` selecting the environment. Add `.env.example`.
 **Acceptance criteria:**
-- [ ] `Settings.load()` merges base → env YAML → env vars, and tests prove the override order
-- [ ] A secret key in YAML is rejected at load time
-- [ ] `.env.example` lists every env var the config reads, with no real values
+- [x] `Settings.load()` merges base → env YAML → env vars, and tests prove the override order
+- [x] A secret key in YAML is rejected at load time
+- [x] `.env.example` lists every env var the config reads, with no real values
 **Verification:** `/verify`; `RAG_ENV=staging uv run python -c "…Settings.load()"` shows staging values
 **Dependencies:** Checkpoint 0 (Task 0b). `ragforge ask` keeps working with no YAML files present
 **Files:** `src/ragforge/config.py`, `configs/*.yaml`, `.env.example`, `tests/unit/test_config.py`

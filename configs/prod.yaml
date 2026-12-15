@@ -1,0 +1,3 @@
+# Production. Overrides configs/base.yaml; environment variables override this file.
+# Hosted endpoints answer quickly, so fail fast instead of waiting on a stuck request.
+llm_timeout: 30

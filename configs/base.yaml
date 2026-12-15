@@ -1,0 +1,17 @@
+# Settings shared by every environment. Load order, each overriding the one before:
+#   configs/base.yaml -> configs/<RAG_ENV>.yaml (RAG_ENV defaults to dev)
+#   -> .env -> environment variables (RAGFORGE_<NAME>, e.g. RAGFORGE_TOP_K=3)
+# Secrets (llm_api_key) are rejected here: set them as environment variables.
+# These values match the defaults in src/ragforge/config.py.
+
+embed_model: BAAI/bge-small-en-v1.5
+embed_query_prefix: "Represent this sentence for searching relevant passages: "
+index_dir: .ragforge
+top_k: 5
+chunk_chars: 800
+chunk_overlap_lines: 2
+
+# Optional OpenAI-compatible chat endpoint for cited answers; off while either is unset.
+llm_base_url: null  # e.g. http://localhost:11434/v1 for Ollama
+llm_model: null
+llm_timeout: 60

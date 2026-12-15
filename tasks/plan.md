@@ -67,7 +67,7 @@ Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is o
 - [ ] **Checkpoint 0:** clean-machine cold start under 5 minutes; top 3 passages answer 5 realistic questions; embedded-only code under 150 lines
 
 ### Phase 1: Foundation + thin end-to-end slice
-- [ ] Task 1a: Layout + layered config
+- [x] Task 1a: Layout + layered config (empty folders deferred to the tasks that fill them)
 - [ ] Task 1b: Tooling (Makefile, mypy, pre-commit) + CLAUDE.md update
 - [ ] Checkpoint 1a: `make lint test` green; CLAUDE.md reviewed
 - [ ] Task 2a: Local infrastructure (docker-compose) + Postgres schema

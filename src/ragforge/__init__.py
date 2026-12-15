@@ -5,10 +5,12 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from pydantic import ValidationError
+from pydantic_settings import SettingsError
 from rich.console import Console
 from rich.markup import escape
 
-from ragforge.config import Settings
+from ragforge.config import ConfigError, Settings
 from ragforge.embeddings import Embedder, SentenceTransformerEmbedder
 from ragforge.generation import ChatClient, LLMError, answer
 from ragforge.retrieval import Hit, LocalQdrantIndex, SyncReport
@@ -22,6 +24,24 @@ err = Console(stderr=True)
 PathArg = Annotated[
     Path, typer.Argument(exists=True, help="Folder (or file) of Markdown/text docs.")
 ]
+
+
+def load_settings() -> Settings:
+    """Settings.load(), with a bad config reported as one line (exit 2), not a traceback."""
+    try:
+        return Settings.load()
+    except ConfigError as e:
+        message = str(e)
+    except UnicodeDecodeError:  # only .env is left: _read_yaml handles configs/*.yaml
+        message = ".env could not be read as UTF-8 text"
+    except SettingsError as e:  # e.g. a list-valued env var that isn't JSON; names no value
+        message = str(e)
+    except ValidationError as e:
+        first = e.errors()[0]  # never echo the input: it may come from a secret env var
+        more = f" (and {e.error_count() - 1} more)" if e.error_count() > 1 else ""
+        message = f"invalid setting {'.'.join(map(str, first['loc']))}: {first['msg']}{more}"
+    err.print(f"[red]Config error:[/] {escape(message)}", highlight=False, soft_wrap=True)
+    raise typer.Exit(2)
 
 
 def make_embedder(settings: Settings) -> Embedder:
@@ -91,7 +111,7 @@ def _sync(index: LocalQdrantIndex, path: Path, settings: Settings) -> SyncReport
 @app.command()
 def index(path: PathArg) -> None:
     """Index Markdown and text files under PATH into the local store."""
-    settings = Settings()
+    settings = load_settings()
     with LocalQdrantIndex(settings.index_dir, make_embedder(settings)) as idx:
         report = _sync(idx, path, settings)
         console.print(
@@ -108,7 +128,7 @@ def ask(path: PathArg, question: str) -> None:
     With RAGFORGE_LLM_BASE_URL and RAGFORGE_LLM_MODEL set, also write an answer that
     cites those passages by number.
     """
-    settings = Settings()
+    settings = load_settings()
     embedder = make_embedder(settings)
     with LocalQdrantIndex(settings.index_dir, embedder) as idx:
         _sync(idx, path, settings)
