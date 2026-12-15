@@ -63,7 +63,7 @@ Split tasks use letter suffixes (0a/0b, 1a/1b, 2a/2b, 30a–30c); numbering is o
 
 ### Phase 0: Five-minute first run (embedded mode)
 - [x] Task 0a: `ragforge index` + `ragforge ask` with retrieval-only output (#13)
-- [ ] Task 0b: Optional cited LLM answer + README quickstart
+- [x] Task 0b: Optional cited LLM answer + README quickstart
 - [ ] **Checkpoint 0:** clean-machine cold start under 5 minutes; top 3 passages answer 5 realistic questions; embedded-only code under 150 lines
 
 ### Phase 1: Foundation + thin end-to-end slice

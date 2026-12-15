@@ -25,11 +25,12 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 **Scope:** M
 
 ### Task 0b: Optional cited LLM answer + README quickstart
+**Status:** Done. Manual check 2026-12-15: Ollama `llama3` gave a correctly cited answer in about 73s on a CPU-only machine; with the endpoint unset, output matched 0a plus the stderr tip.
 **Description:** When an OpenAI-compatible endpoint is set through `Settings` (base URL, model, and an optional key from env), `ragforge ask` also writes a short answer that cites the retrieved passages by `path:line`. Without it, the output stays retrieval-only and says how to turn answers on. Use a thin httpx client, not a full gateway: Task 4's LLM gateway replaces it later. Put an embedded-mode quickstart at the top of the README (clone → `uv sync` → `uv run ragforge ask`), with a terminal GIF or asciinema recording, and link to the production stack below it.
 **Acceptance criteria:**
-- [ ] With the endpoint set, the answer cites only passages that were retrieved; without it, output is unchanged from 0a
-- [ ] A failing or unreachable endpoint prints a one-line error and still shows the passages, with no stack trace
-- [ ] The README opens with the embedded quickstart and recording, and the production stack is one link away
+- [x] With the endpoint set, the answer cites only passages that were retrieved; without it, output is unchanged from 0a
+- [x] A failing or unreachable endpoint prints a one-line error and still shows the passages, with no stack trace
+- [x] The README opens with the embedded quickstart and recording, and the production stack is one link away
 **Verification:** `/verify` (client tested with `httpx.MockTransport`, so no new dependency); manual check: run against a local Ollama endpoint, then again with the endpoint unset
 **Dependencies:** Task 0a
 **Files:** `src/ragforge/generation/llm.py`, `src/ragforge/__init__.py`, `src/ragforge/config.py`, `README.md`, `tests/unit/test_ask_llm.py`

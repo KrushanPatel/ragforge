@@ -21,7 +21,7 @@ uv sync
 uv run ragforge ask docs "What happens when the embedding model changes?"
 ```
 
-<!-- TODO(Checkpoint 0): add a terminal recording (asciinema or vhs) of the commands above. -->
+<p align="center"><img src="docs/assets/quickstart.svg" alt="Terminal recording: ragforge ask prints the passages that answer the question, each cited as file:line" width="760"></p>
 
 ```text
 1. docs/PRD.md:84-106  (0.74)
@@ -57,6 +57,8 @@ The default embedding model is `bge-small-en-v1.5` [3].
 ```
 
 Citations to passages that weren't retrieved are removed. If the endpoint fails, you get a one-line error and the passages. The variables can also go in a `.env` file.
+
+The answer request times out after 60 seconds. A local model running on CPU alone can take longer than that, especially the first time it loads, so raise the limit if you hit the timeout: `export RAGFORGE_LLM_TIMEOUT=300`.
 
 This is embedded mode, built for trying Ragforge out. The production stack (API, hybrid retrieval, reranking, evaluation, deployment) is described below and is being built in phases; see [Architecture](#architecture) and [`tasks/plan.md`](tasks/plan.md).
 
