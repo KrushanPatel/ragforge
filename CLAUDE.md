@@ -10,12 +10,12 @@ ragforge: a production-grade RAG system built step by step. Stack: Typer CLI and
 ## Tooling
 - Use uv for everything: `uv run <cmd>`, `uv add <pkg>`, `uv add --dev <pkg>`. Never use `pip install`, and don't hand-edit `uv.lock`.
 - torch comes from the CPU-only PyTorch index (`[tool.uv.sources]` in pyproject.toml). Don't add CUDA wheels.
-- `make` targets wrap uv: `make install`, `make lint` (ruff check + format check + mypy), `make format` (auto-fix), `make test`, `make check` (lint + test), `make up` / `make down` (services), `make api` (API with reload), `make ingest SOURCE=...` (default `samples/docs`). `make help` lists these. README targets for later tasks (`eval`, `worker`, `build`, …) exist as stubs that exit 2 and name the task that adds them.
+- `make` targets wrap uv: `make install`, `make lint` (ruff check + format check + mypy), `make format` (auto-fix), `make test`, `make check` (lint + test), `make up` / `make down` (services), `make api` (API with reload), `make migrate` (Alembic `upgrade head` on Postgres), `make ingest SOURCE=...` (default `samples/docs`). `make help` lists these. README targets for later tasks (`eval`, `worker`, `build`, …) exist as stubs that exit 2 and name the task that adds them.
 - mypy runs in strict mode on `src/`, `tests/` and `apps/` (config in `pyproject.toml`), locally, in pre-commit and in CI. Fix type errors rather than adding `# type: ignore`.
 - pre-commit: `uv run pre-commit install` once; hooks run ruff, mypy and file hygiene checks through the project's uv environment.
 - Run `/verify` (lint, format check, mypy, tests) before finishing a task.
 - `/pr-fix [n]` fixes what blocks an open PR: failing CI, unresolved review comments, conflicts with `main`. It asks before committing or pushing, never force-pushes and never merges.
-- Single test: `uv run pytest tests/unit/test_embedded.py::<test_name> -q`.
+- Single test: `uv run pytest tests/unit/test_embedded.py::<test_name> -q`. Tests under `tests/integration/` need Docker (testcontainers) and are skipped by default; run them with `uv run pytest -m integration`. `pythonpath = ["tests/unit"]` is what lets any test do `from conftest import FakeEmbedder`; keep a single `conftest.py` and unique test file names (mypy and pytest reject duplicates).
 - CLI: `uv run ragforge index <path>` and `uv run ragforge ask <path> "<question>"` (the first real run downloads the embedding model).
 
 ## Architecture (current: Phase 0 done, Phase 1 in progress; embedded mode)
@@ -31,6 +31,12 @@ ragforge: a production-grade RAG system built step by step. Stack: Typer CLI and
 - One collection per embedding model (`collection_name`); its vector size comes from `Embedder.dim`, and a size mismatch is an error, never a silent recreate. Payload: `doc_id` (uuid5 of `source_uri`), `source_uri` (`file://` URI), `version` (content sha256), `chunk_config`, `chunk_index`, `chunk_count`, `text`, `embed_model`, `embed_model_version`. Point ID: uuid5 of `source_uri:version:chunk_index`.
 - A document is re-embedded only when `version` or `chunk_config` changes, or fewer than `chunk_count` of its points are stored (an interrupted run); its old points are deleted first. A `qdrant_url` holding a user or password is refused. Deleted source files keep their points until Task 8.
 - Tests use `QdrantClient(":memory:")` and the fake embedder; `make_client` is monkeypatched for the command.
+
+## Postgres record (Task 3b)
+- `ragforge.storage` (`storage/db.py`): SQLAlchemy Core tables `documents` (one row per source file: id = `doc_id`, `source_uri`, `version`, `chunk_config`, `chunk_count`, `collection`, `embed_model`, `embed_model_version`, `indexed_at`) and `chunks` (id = the Qdrant point ID, `doc_id`, `chunk_index`), plus `DocumentStore` (`records` / `save` / `delete`). The tables must match the Alembic migrations in `migrations/`; a test compares them (SQLite and, opt-in, Postgres). New schema = a new migration, never an edit to an applied one.
+- Alembic config is `[tool.alembic]` in `pyproject.toml`; `migrations/env.py` takes the engine from `Settings` (`make_engine`), or from `config.attributes["engine"]` in tests. No URL or password goes in config files.
+- `make_engine` builds the URL from `database_url` + `database_user` + `database_password`; `database_url` must be `postgresql://` with no credentials (userinfo, `user`/`password`/`sslpassword` query params). Postgres errors in the CLI are fixed messages, never exception text.
+- Ingest reads `store.records()` before any Qdrant write (missing tables → "run `make migrate`"), writes Qdrant then Postgres per document (one transaction). If Qdrant is current but the Postgres record differs, only Postgres is rewritten (`report.recorded`, no re-embedding), with `embed_model_version` taken from the Qdrant payload. That repair keeps `indexed_at` (when the vectors were made) if the stored row has the same version. Postgres is read before the model loads. Postgres errors become one line through `storage.db.explain`, in the CLI and in `make migrate` (`migrations/env.py`). Both load settings through `config.load_checked()`, which turns every settings failure into a one-line `ConfigError` that never echoes a value. Unit tests use SQLite with `StaticPool`; the command's `make_store` is monkeypatched.
 
 ## API (Task 2b)
 - `ragforge.api.create_app()` builds the FastAPI app; `apps/api/main.py` is only the uvicorn entry point (`make api`, 127.0.0.1:8000, docs at `/docs`). Put API code in `src/ragforge/api/`, not in `apps/`.

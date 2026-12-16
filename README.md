@@ -242,12 +242,13 @@ These need Docker (Compose v2). Copy `.env.example` to `.env` and set `RAGFORGE_
 
 ```bash
 make up                              # Qdrant + Postgres on 127.0.0.1, waits until healthy
-make ingest SOURCE=./samples/docs    # chunk, embed and upsert Markdown into Qdrant; safe to re-run
+make migrate                         # create or upgrade the Postgres tables (Alembic)
+make ingest SOURCE=./samples/docs    # chunk, embed and upsert Markdown into Qdrant, record it in Postgres; safe to re-run
 make api                             # http://127.0.0.1:8000: /healthz, /readyz, docs at /docs
 make down                            # stop the services; data volumes are kept
 ```
 
-`/v1/query` and Postgres document records are not built yet; see [`tasks/plan.md`](tasks/plan.md).
+`/v1/query` is not built yet; see [`tasks/plan.md`](tasks/plan.md). Postgres records each ingested document and the Qdrant point ID of each chunk.
 
 ### Running tests and checks
 
@@ -258,7 +259,7 @@ make check     # both, as CI runs them
 uv build       # build sdist + wheel into dist/
 ```
 
-To fix lint and formatting problems: `make format`. `make help` lists every target.
+To fix lint and formatting problems: `make format`. `make help` lists every target. Integration tests that need Docker (a throwaway Postgres via testcontainers) are skipped by default: run them with `uv run pytest -m integration`.
 
 ---
 
@@ -324,6 +325,7 @@ make eval DATASET=evals/datasets/golden_v3.jsonl
 | `make up` / `make down` | Start / stop local infrastructure |
 | `make api` | Run query API with hot reload |
 | `make worker` | Run ingestion worker |
+| `make migrate` | Create or upgrade the Postgres tables |
 | `make ingest SOURCE=...` | Ingest a local folder or connector |
 | `make test` | Unit + integration tests |
 | `make eval` | Offline evaluation against golden set |
