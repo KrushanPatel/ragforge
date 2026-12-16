@@ -180,8 +180,9 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - When the change adds or alters a command, endpoint, setting or make target:
   update the README and CLAUDE.md with `agent-skills:documentation-and-adrs`.
   The README still describes planned features, so mark what is now real.
-- Watch CI with `gh pr checks <n> --watch`. If it fails, find the root cause
-  (`agent-skills:debugging-and-error-recovery`) and push a fix.
+- Watch CI with `gh pr checks <n> --watch`. If it fails, or a reviewer asks for
+  changes, run `/pr-fix <n>`. It finds the root cause
+  (`agent-skills:debugging-and-error-recovery`) and asks before pushing.
 - ⛔ Merge only when the user says to (squash). Then `git checkout main && git pull`,
   tick the task in `tasks/todo.md` and `tasks/plan.md` if the PR didn't, and keep the branch.
 - This is the agent-skills ship stage. It is not Claude Code's built-in
