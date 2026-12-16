@@ -11,6 +11,9 @@ index_dir: .ragforge
 top_k: 5
 chunk_chars: 800
 chunk_overlap_lines: 2
+# Ingest (`make ingest`): chunk size and overlap in the embedding model's tokens.
+chunk_tokens: 400
+chunk_overlap_tokens: 50
 
 # Optional OpenAI-compatible chat endpoint for cited answers; off while either is unset.
 llm_base_url: null  # e.g. http://localhost:11434/v1 for Ollama

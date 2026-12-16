@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     top_k: int = Field(default=5, ge=1)
     chunk_chars: int = Field(default=800, ge=100)
     chunk_overlap_lines: int = Field(default=2, ge=0)
+    # Ingest (production path): chunk size and overlap in the embedding model's tokens.
+    # The PRD's starting range is 300-800 tokens with 10-15% overlap; bge-small reads
+    # at most 510 text tokens, so 400 leaves headroom.
+    chunk_tokens: int = Field(default=400, ge=1)
+    chunk_overlap_tokens: int = Field(default=50, ge=0)
     # Optional OpenAI-compatible chat endpoint. `ask` writes a cited answer only when
     # both the base URL and the model are set; otherwise it prints passages alone.
     llm_base_url: str | None = None  # e.g. http://localhost:11434/v1 for Ollama

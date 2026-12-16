@@ -74,8 +74,8 @@ Split tasks use letter suffixes (0a/0b/0c, 1a/1b, 2a/2b, 3a/3b, 4a/4b, 30a–30c
 - [x] Checkpoint 1a: `make lint test` green; CLAUDE.md reviewed
 - [x] Task 2a: Local infrastructure (docker-compose: Qdrant + Postgres) + service config (`RAGFORGE_CONFIG_DIR`)
 - [x] Task 2b: API skeleton with health probes
-- [ ] Checkpoint 1b: `make up` → `make api` → `/readyz` 200
-- [ ] Task 3a: Synchronous ingest of Markdown into the Qdrant server
+- [x] Checkpoint 1b: `make up` → `make api` → `/readyz` 200
+- [x] Task 3a: Synchronous ingest of Markdown into the Qdrant server
 - [ ] Task 3b: Record documents and chunks in Postgres (Alembic schema)
 - [ ] Task 4a: LLM gateway replaces the Task 0b client
 - [ ] Task 4b: `POST /v1/query`: dense retrieval + cited answer

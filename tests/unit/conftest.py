@@ -18,7 +18,12 @@ class FakeEmbedder:
     """Hashed bag of words: no torch, no download, and predictable nearest neighbours."""
 
     model_name = "fake/bag-of-words"
+    model_version = "fake-v1"
     dim = 1024
+    max_tokens = 512
+
+    def count_tokens(self, text: str) -> int:
+        return len(text.split())  # a token is a whitespace-separated word
 
     def _vec(self, text: str) -> list[float]:
         v = [0.0] * self.dim

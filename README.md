@@ -236,16 +236,29 @@ uv run ragforge      # prints the CLI help (`index` and `ask` commands)
 
 PyTorch is installed from the CPU-only index on Linux and Windows, so no GPU is needed. The first sync is still a large download.
 
+### Local services, API and ingest
+
+These need Docker (Compose v2). Copy `.env.example` to `.env` and set `RAGFORGE_QDRANT_API_KEY` and `RAGFORGE_DATABASE_PASSWORD` first (`openssl rand -base64 24` makes a good value).
+
+```bash
+make up                              # Qdrant + Postgres on 127.0.0.1, waits until healthy
+make ingest SOURCE=./samples/docs    # chunk, embed and upsert Markdown into Qdrant; safe to re-run
+make api                             # http://127.0.0.1:8000: /healthz, /readyz, docs at /docs
+make down                            # stop the services; data volumes are kept
+```
+
+`/v1/query` and Postgres document records are not built yet; see [`tasks/plan.md`](tasks/plan.md).
+
 ### Running tests and checks
 
 ```bash
-uv run ruff check            # lint
-uv run ruff format --check   # formatting
-uv run pytest -q             # tests
-uv build                     # build sdist + wheel into dist/
+make lint      # ruff check, ruff format --check, mypy (strict)
+make test      # pytest; no Docker or model download needed
+make check     # both, as CI runs them
+uv build       # build sdist + wheel into dist/
 ```
 
-To fix lint and formatting problems: `uv run ruff check --fix && uv run ruff format`.
+To fix lint and formatting problems: `make format`. `make help` lists every target.
 
 ---
 
