@@ -91,7 +91,9 @@ Show three things:
 - `git diff --stat`, plus the key hunks
 - the check results
 
-Then ask one question: commit and push these fixes? On a yes:
+Then ask one question with the `AskUserQuestion` tool, not as text: commit and
+push these fixes to `<branch>`? Put the commit message in the option's
+`preview`. On a yes:
 
 - `git add <only the files you changed>`.
 - `git commit -s -m "fix: <what> (#<n>)"`. Conventional Commits, signed off with the
@@ -121,4 +123,5 @@ Report in at most 5 lines:
 - the PR URL
 
 **Never merge.** Merging, and `--admin`, happen only when the user says so in
-this session. End with the single question the user needs to answer.
+this session. End by asking the single question the user needs to answer with
+the `AskUserQuestion` tool, not as text.
