@@ -1,7 +1,6 @@
 """Embedded mode: a Qdrant local-mode index on disk, so no server or Docker is needed."""
 
 import hashlib
-import re
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -11,6 +10,13 @@ from qdrant_client import QdrantClient, models
 from ragforge.chunking import Chunk, split_lines
 from ragforge.embeddings import Embedder
 from ragforge.retrieval.base import Hit
+from ragforge.retrieval.qdrant_common import (
+    collection_name,
+    ensure_collection,
+    find_files,
+    match,
+    stored_versions,
+)
 
 SUFFIXES = {".md", ".markdown", ".txt"}
 HIT_FIELDS = ("path", "start_line", "end_line", "text")
@@ -26,38 +32,16 @@ class SyncReport:
     skipped: list[str] = field(default_factory=list)  # not UTF-8
 
 
-def find_files(root: Path) -> list[Path]:
-    """Markdown and text files under ``root``, skipping hidden folders like .git and .venv."""
-    if root.is_file():
-        return [root] if root.suffix.lower() in SUFFIXES else []
-    return sorted(
-        p
-        for p in root.rglob("*")
-        if p.is_file()
-        and p.suffix.lower() in SUFFIXES
-        and not any(part.startswith(".") for part in p.relative_to(root).parts)
-    )
-
-
-def _match(**values: str) -> models.Filter:
-    return models.Filter(
-        must=[
-            models.FieldCondition(key=k, match=models.MatchValue(value=v))
-            for k, v in values.items()
-        ]
-    )
-
-
 def _root_filter(root: str | None) -> models.Filter | None:
     """Limit a query to one indexed folder, or search everything when ``root`` is None."""
-    return _match(root=root) if root else None
+    return match(root=root) if root else None
 
 
 class LocalQdrantIndex:
     def __init__(self, index_dir: Path, embedder: Embedder) -> None:
         self._client = QdrantClient(path=str(index_dir))
         self._embedder = embedder
-        self._collection = "ragforge_" + re.sub(r"\W", "_", embedder.model_name)
+        self._collection = collection_name(embedder.model_name)
 
     def __enter__(self) -> "LocalQdrantIndex":
         return self
@@ -65,46 +49,20 @@ class LocalQdrantIndex:
     def __exit__(self, *exc_info: object) -> None:
         self._client.close()
 
-    def _ensure_collection(self) -> None:
-        if not self._client.collection_exists(self._collection):
-            self._client.create_collection(
-                self._collection,
-                vectors_config=models.VectorParams(
-                    size=self._embedder.dim, distance=models.Distance.COSINE
-                ),
-            )
-
-    def _stored_versions(self, root: str) -> dict[str, dict[str, object]]:
-        """For each file indexed under ``root``, the payload fields in ``VERSION_FIELDS``."""
-        versions: dict[str, dict[str, object]] = {}
-        offset = None
-        while True:
-            points, offset = self._client.scroll(
-                self._collection,
-                _match(root=root),
-                limit=1000,
-                offset=offset,
-                with_payload=["path", *VERSION_FIELDS],
-                with_vectors=False,
-            )
-            for p in points:
-                assert p.payload is not None
-                versions[p.payload["path"]] = {f: p.payload.get(f) for f in VERSION_FIELDS}
-            if offset is None:
-                return versions
-
     def sync(self, root: Path, chunk_chars: int, overlap_lines: int) -> SyncReport:
         """Bring the index in line with ``root``: add new or changed files, drop deleted ones.
 
         A file is re-chunked when its content or the chunk settings changed since it was
         indexed.
         """
-        self._ensure_collection()
+        ensure_collection(self._client, self._collection, self._embedder.dim)
         root_key = str(root.resolve())
-        stored = self._stored_versions(root_key)
+        stored = stored_versions(
+            self._client, self._collection, match(root=root_key), "path", VERSION_FIELDS
+        )
         report = SyncReport()
         seen: set[str] = set()
-        for file in find_files(root):
+        for file in find_files(root, SUFFIXES):
             path, data = str(file.resolve()), file.read_bytes()
             seen.add(path)
             version = {
@@ -119,7 +77,7 @@ class LocalQdrantIndex:
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
                 # Drop chunks from an earlier UTF-8 version, so ask can't cite stale text.
-                self._client.delete(self._collection, _match(root=root_key, path=path))
+                self._client.delete(self._collection, match(root=root_key, path=path))
                 report.skipped.append(path)
                 continue
             chunks = split_lines(path, text, chunk_chars, overlap_lines)
@@ -131,7 +89,7 @@ class LocalQdrantIndex:
             self._replace_file(root_key, path, version, chunks)
             report.indexed.append(path)
         for path in stored.keys() - seen:
-            self._client.delete(self._collection, _match(root=root_key, path=path))
+            self._client.delete(self._collection, match(root=root_key, path=path))
             report.removed.append(path)
         return report
 
@@ -139,7 +97,7 @@ class LocalQdrantIndex:
         self, root_key: str, path: str, version: dict[str, object], chunks: list[Chunk]
     ) -> None:
         """Drop a file's old points, then store its new chunks (none if the file is blank)."""
-        self._client.delete(self._collection, _match(root=root_key, path=path))
+        self._client.delete(self._collection, match(root=root_key, path=path))
         if not chunks:
             return
         vectors = self._embedder.embed_documents([c.text for c in chunks])

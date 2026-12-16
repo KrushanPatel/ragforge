@@ -10,7 +10,7 @@ ragforge: a production-grade RAG system built step by step. Stack: Typer CLI and
 ## Tooling
 - Use uv for everything: `uv run <cmd>`, `uv add <pkg>`, `uv add --dev <pkg>`. Never use `pip install`, and don't hand-edit `uv.lock`.
 - torch comes from the CPU-only PyTorch index (`[tool.uv.sources]` in pyproject.toml). Don't add CUDA wheels.
-- `make` targets wrap uv: `make install`, `make lint` (ruff check + format check + mypy), `make format` (auto-fix), `make test`, `make check` (lint + test), `make up` / `make down` (services), `make api` (API with reload). `make help` lists these. README targets for later tasks (`ingest`, `eval`, `worker`, `build`, …) exist as stubs that exit 2 and name the task that adds them.
+- `make` targets wrap uv: `make install`, `make lint` (ruff check + format check + mypy), `make format` (auto-fix), `make test`, `make check` (lint + test), `make up` / `make down` (services), `make api` (API with reload), `make ingest SOURCE=...` (default `samples/docs`). `make help` lists these. README targets for later tasks (`eval`, `worker`, `build`, …) exist as stubs that exit 2 and name the task that adds them.
 - mypy runs in strict mode on `src/`, `tests/` and `apps/` (config in `pyproject.toml`), locally, in pre-commit and in CI. Fix type errors rather than adding `# type: ignore`.
 - pre-commit: `uv run pre-commit install` once; hooks run ruff, mypy and file hygiene checks through the project's uv environment.
 - Run `/verify` (lint, format check, mypy, tests) before finishing a task.
@@ -20,10 +20,16 @@ ragforge: a production-grade RAG system built step by step. Stack: Typer CLI and
 ## Architecture (current: Phase 0 done, Phase 1 in progress; embedded mode)
 - `src/ragforge/__init__.py` is the Typer app (`main` is the console-script entry point). Embedded mode needs no Docker or API key: it uses Qdrant **local mode** on disk in `.ragforge/` (gitignored), not the Docker server.
 - Pipeline: `chunking.split_lines` (fixed-size, whole lines, 1-based line ranges for `path:line` citations) → `embeddings.Embedder` → `retrieval.LocalQdrantIndex`.
-- `Embedder` and `Retriever` are Protocols that the later production stack (Tasks 3a–4b) is meant to reuse. Keep embedded-mode-specific code small (target: at most 300 non-blank, non-comment lines across the CLI and `retrieval/qdrant_local.py`) and behind these interfaces.
-- `LocalQdrantIndex.sync` is incremental: one collection per embedding model; points are scoped by `root` (the resolved indexed folder) and carry `VERSION_FIELDS` (file sha256 + chunk settings). A file is re-embedded only when one of those changes; deleted files and newly non-UTF-8 files have their points dropped. Point IDs are deterministic (uuid5), so re-indexing never duplicates.
+- `Embedder` and `Retriever` are Protocols shared with the production stack. `Embedder` also reports `model_version` (the Hub commit), `max_tokens` and `count_tokens()`, so chunking uses the model's own tokenizer; keep `FakeEmbedder` in `tests/unit/conftest.py` in step with it. Keep embedded-mode-specific code small (target: at most 300 non-blank, non-comment lines across the CLI and `retrieval/qdrant_local.py`) and behind these interfaces.
+- Qdrant helpers used by both embedded mode and ingest (`find_files`, `match`, `collection_name`, `ensure_collection`, `stored_versions`) live in `retrieval/qdrant_common.py`; don't copy them. `LocalQdrantIndex.sync` is incremental: one collection per embedding model; points are scoped by `root` (the resolved indexed folder) and carry `VERSION_FIELDS` (file sha256 + chunk settings). A file is re-embedded only when one of those changes; deleted files and newly non-UTF-8 files have their points dropped. Point IDs are deterministic (uuid5), so re-indexing never duplicates.
 - `SentenceTransformerEmbedder` imports torch lazily so the CLI starts fast. Don't import torch/sentence-transformers at module level.
 - Tests never load a real model: they monkeypatch `ragforge.make_embedder` with a hashed bag-of-words `FakeEmbedder` and point `RAGFORGE_INDEX_DIR` at a tmp dir. Fixture docs are in `tests/fixtures/corpus/`. Follow the same pattern for new CLI tests.
+
+## Ingest (Task 3a)
+- `ragforge.ingest.ingest()` reads `.md`/`.markdown` under a source, chunks with `chunking.split_tokens` (recursive: paragraphs → lines → sentences → words, sized in model tokens, `chunk_tokens` / `chunk_overlap_tokens`), embeds, and upserts into the Qdrant server; `apps/ingestion/cli.py` is only the entry point for `make ingest`.
+- One collection per embedding model (`collection_name`); its vector size comes from `Embedder.dim`, and a size mismatch is an error, never a silent recreate. Payload: `doc_id` (uuid5 of `source_uri`), `source_uri` (`file://` URI), `version` (content sha256), `chunk_config`, `chunk_index`, `chunk_count`, `text`, `embed_model`, `embed_model_version`. Point ID: uuid5 of `source_uri:version:chunk_index`.
+- A document is re-embedded only when `version` or `chunk_config` changes, or fewer than `chunk_count` of its points are stored (an interrupted run); its old points are deleted first. A `qdrant_url` holding a user or password is refused. Deleted source files keep their points until Task 8.
+- Tests use `QdrantClient(":memory:")` and the fake embedder; `make_client` is monkeypatched for the command.
 
 ## API (Task 2b)
 - `ragforge.api.create_app()` builds the FastAPI app; `apps/api/main.py` is only the uvicorn entry point (`make api`, 127.0.0.1:8000, docs at `/docs`). Put API code in `src/ragforge/api/`, not in `apps/`.

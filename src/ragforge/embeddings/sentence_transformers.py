@@ -58,6 +58,22 @@ class SentenceTransformerEmbedder:
         return self._model_name
 
     @property
+    def model_version(self) -> str:
+        # Set by sentence-transformers when it loads from the Hub (or its cache); a local
+        # folder has no commit, so it is recorded as "local".
+        return self._model.model_card_data.base_model_revision or "local"
+
+    @property
+    def max_tokens(self) -> int:
+        limit = self._model.max_seq_length
+        if limit is None:
+            raise ValueError(f"{self._model_name} does not report a maximum input length")
+        return limit - int(self._model.tokenizer.num_special_tokens_to_add(pair=False))
+
+    def count_tokens(self, text: str) -> int:
+        return len(self._model.tokenizer.encode(text, add_special_tokens=False))
+
+    @property
     def dim(self) -> int:
         dim = self._model.get_embedding_dimension()
         if dim is None:

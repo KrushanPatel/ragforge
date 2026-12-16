@@ -113,16 +113,18 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 **Scope:** S
 
 ## Checkpoint 1b: After Tasks 2a–2b
-- [ ] `/verify` + `make lint test` pass
-- [ ] `make up` → `make api` → `curl /readyz` returns 200
-- [ ] Human review of config layout and compose services before ingest work
+**Status:** Passed 2026-12-16. `/verify` green on `main`; the user ran `make up` → `make api` → `curl /readyz` and approved the config and compose layout.
+- [x] `/verify` + `make lint test` pass
+- [x] `make up` → `make api` → `curl /readyz` returns 200
+- [x] Human review of config layout and compose services before ingest work
 
 ### Task 3a: Synchronous ingest of Markdown into the Qdrant server
 **Description:** Build the first production write path, vector side only. `make ingest SOURCE=./samples/docs` (a Typer command) reads Markdown, runs recursive token chunking, embeds through the shared `Embedder` (sentence-transformers adapter), and upserts into the Qdrant server from Task 2a with payload `{doc_id, version, chunk_index, text, source_uri, embed_model, embed_model_version}`. If it needs the incremental-sync logic in `retrieval/qdrant_local.py`, move that logic into a backend-neutral module and use it from both, rather than copying it; that also lowers the embedded-only line count. Add a small `samples/docs` corpus.
+**Status:** Done 2026-12-16. Token counts come from the embedding model's tokenizer (`Embedder.count_tokens`, `max_tokens`), so no tiktoken. The shared Qdrant helpers moved to `retrieval/qdrant_common.py`, cutting the embedded-mode count from 275 to 239 lines. Checked on a live Qdrant: `make ingest` twice gave 5 points both times with nothing re-embedded; 60-token chunks re-embedded all 5 documents into 37 points with no stale ones left.
 **Acceptance criteria:**
-- [ ] Every point records the embedding model name and version, and the collection's vector size comes from the model
-- [ ] Re-running the ingest creates no duplicates (deterministic IDs: `hash(source_id, version, chunk_index)`), and an unchanged file isn't re-embedded
-- [ ] Chunker unit tests cover token limits and overlap
+- [x] Every point records the embedding model name and version, and the collection's vector size comes from the model
+- [x] Re-running the ingest creates no duplicates (deterministic IDs: `hash(source_id, version, chunk_index)`), and an unchanged file isn't re-embedded
+- [x] Chunker unit tests cover token limits and overlap
 **Verification:** `/verify` (pipeline test with in-memory Qdrant and the fake embedder); manual check: `make up && make ingest SOURCE=./samples/docs` twice, and the point count is the same both times
 **Dependencies:** Task 2b
 **Files:** `src/ragforge/chunking/recursive.py`, `src/ragforge/ingest.py`, `apps/ingestion/cli.py`, `samples/docs/`, `tests/unit/test_ingest.py`
