@@ -76,7 +76,7 @@ Split tasks use letter suffixes (0a/0b/0c, 1a/1b, 2a/2b, 3a/3b, 4a/4b, 30a–30c
 - [x] Task 2b: API skeleton with health probes
 - [x] Checkpoint 1b: `make up` → `make api` → `/readyz` 200
 - [x] Task 3a: Synchronous ingest of Markdown into the Qdrant server
-- [ ] Task 3b: Record documents and chunks in Postgres (Alembic schema)
+- [x] Task 3b: Record documents and chunks in Postgres (Alembic schema)
 - [ ] Task 4a: LLM gateway replaces the Task 0b client
 - [ ] Task 4b: `POST /v1/query`: dense retrieval + cited answer
 - [ ] Task 5: Evaluation harness v0 (golden set, Recall@k/MRR, `make eval`). Gate: PRD Product Context *Data and domain*, else a provisional set over `samples/docs`
