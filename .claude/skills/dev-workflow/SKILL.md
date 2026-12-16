@@ -70,6 +70,19 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - **Merging** happens only when the user says so in this session. `--admin`
   bypasses the review rule, so it needs the user's explicit OK.
 - **Stop at every gate** marked ⛔ below. Finish the turn there and resume when the user replies.
+- **Ask interactively.** Every gate, ask-first item and approval (plan, spec,
+  dependencies, commit and PR, merge, `--admin`) goes through the
+  `AskUserQuestion` tool, never as a question typed at the end of a reply.
+  - Give 2–4 concrete options. Put the recommended one first, with
+    "(Recommended)" at the end of its label.
+  - Make each question stand alone. Name the action and its target, such as
+    "Commit and push `docs/tick-task-3b`, then open a PR?", because the dialog
+    may hide the rest of the reply.
+  - Ask related decisions together in one call (up to 4 questions).
+  - Use `preview` to show what is being approved, such as a commit message or a
+    plan outline.
+  - Only an option the user picks, or what they type in "Other", counts as
+    approval. A dismissed dialog is not a yes.
 
 ## The stages
 
@@ -196,7 +209,8 @@ Report in at most 5 lines:
 - what's waiting on the user (the gate)
 - the next stage
 
-Finish the turn with the single question the user needs to answer.
+Finish the turn by asking the gate's question with `AskUserQuestion` (see
+"Ask interactively" above), not as text.
 
 ## Skill coverage
 
