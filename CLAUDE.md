@@ -14,6 +14,7 @@ ragforge: a production-grade RAG system built step by step. Stack: Typer CLI and
 - mypy runs in strict mode on `src/`, `tests/` and `apps/` (config in `pyproject.toml`), locally, in pre-commit and in CI. Fix type errors rather than adding `# type: ignore`.
 - pre-commit: `uv run pre-commit install` once; hooks run ruff, mypy and file hygiene checks through the project's uv environment.
 - Run `/verify` (lint, format check, mypy, tests) before finishing a task.
+- `/pr-fix [n]` fixes what blocks an open PR: failing CI, unresolved review comments, conflicts with `main`. It asks before committing or pushing, never force-pushes and never merges.
 - Single test: `uv run pytest tests/unit/test_embedded.py::<test_name> -q`.
 - CLI: `uv run ragforge index <path>` and `uv run ragforge ask <path> "<question>"` (the first real run downloads the embedding model).
 
