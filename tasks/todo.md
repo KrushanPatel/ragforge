@@ -131,14 +131,15 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 **Scope:** M
 
 ### Task 3b: Record documents and chunks in Postgres
+**Status:** Built 2026-12-16 on `feat/postgres-metadata`, awaiting the manual check and merge. One `documents` row per source file (recording its collection), chunk IDs equal the Qdrant point IDs. A run cut off between Qdrant and Postgres is completed by the next one without re-embedding. Alembic config lives in `pyproject.toml`; `make migrate` applies it. The integration test was renamed `test_ingest_postgres.py` (two `test_ingest.py` modules clash in mypy and pytest).
 **Description:** Add the initial Alembic setup and the `documents` and `chunks` metadata tables, and have the Task 3a ingest write them in the same pass. Postgres becomes the record of what is indexed: document ID, version, source URI, and per-chunk ID and index. The ingest writes Qdrant first, then Postgres, so a failure between the two is fixed by re-running it (deterministic IDs make that safe).
 **Acceptance criteria:**
-- [ ] `alembic upgrade head` creates `documents` and `chunks`, and `alembic downgrade base` removes them
-- [ ] Ingesting `samples/docs` stores matching chunk counts in Qdrant and Postgres, also after a re-run
-- [ ] The database URL comes from `Settings`
+- [x] `alembic upgrade head` creates `documents` and `chunks`, and `alembic downgrade base` removes them (`test_upgrade_creates_the_tables_and_downgrade_removes_them` on SQLite; `test_migrations_and_ingest_on_postgres` on postgres:18)
+- [x] Ingesting `samples/docs` stores matching chunk counts in Qdrant and Postgres, also after a re-run (`test_migrations_and_ingest_on_postgres`, `test_chunk_counts_match_qdrant_after_a_re_run_and_an_edit`). Live-stack check with `make up`: needs your check
+- [x] The database URL comes from `Settings` (`test_the_engine_uses_psycopg_and_the_separate_user_and_password`; `migrations/env.py` uses `make_engine(Settings.load())`)
 **Verification:** `/verify` (store tested against SQLite; testcontainers Postgres test is opt-in under `tests/integration/`); manual check: `make up && make ingest SOURCE=./samples/docs`, then compare `SELECT count(*) FROM chunks` with the Qdrant point count
 **Dependencies:** Task 3a
-**Files:** `src/ragforge/storage/db.py`, `migrations/`, `src/ragforge/ingest.py`, `tests/unit/test_storage.py`, `tests/integration/test_ingest.py`
+**Files:** `src/ragforge/storage/db.py`, `migrations/`, `src/ragforge/ingest.py`, `tests/unit/test_storage.py`, `tests/integration/test_ingest_postgres.py`
 **Scope:** M
 
 ### Task 4a: LLM gateway replaces the Task 0b client

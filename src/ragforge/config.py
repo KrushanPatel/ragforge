@@ -16,13 +16,14 @@ from pathlib import Path
 from typing import Any, Self, get_args
 
 import yaml
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, ValidationError
 from pydantic.fields import FieldInfo
 from pydantic_settings import (
     BaseSettings,
     InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
+    SettingsError,
 )
 
 CONFIG_DIR = Path("configs")
@@ -166,3 +167,21 @@ def _read_yaml(settings_cls: type[Settings], path: Path) -> dict[str, Any]:
 def _is_secret(field: FieldInfo) -> bool:
     """True for a SecretStr field, optional (SecretStr | None) or not."""
     return SecretStr in (field.annotation, *get_args(field.annotation))
+
+
+def load_checked() -> Settings:
+    """``Settings.load()``, with every way it can fail raised as a ``ConfigError`` whose
+    message is one line and safe to print. The CLI and ``make migrate`` use it."""
+    try:
+        return Settings.load()
+    except ConfigError:
+        raise
+    except UnicodeDecodeError:  # only .env is left: _read_yaml handles configs/*.yaml
+        raise ConfigError(".env could not be read as UTF-8 text") from None
+    except SettingsError as e:  # e.g. a list-valued env var that isn't JSON; names no value
+        raise ConfigError(str(e)) from None
+    except ValidationError as e:
+        first = e.errors()[0]  # never echo the input: it may come from a secret env var
+        more = f" (and {e.error_count() - 1} more)" if e.error_count() > 1 else ""
+        where = ".".join(map(str, first["loc"]))
+        raise ConfigError(f"invalid setting {where}: {first['msg']}{more}") from None

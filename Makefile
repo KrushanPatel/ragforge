@@ -1,7 +1,7 @@
 # Every target wraps uv (see CLAUDE.md). Run `make help` for the list.
 .DEFAULT_GOAL := help
 .PHONY: help install lint format typecheck test check up down \
-	api ingest eval worker build reindex promote-index load-test
+	api migrate ingest eval worker build reindex promote-index load-test
 
 help: ## Show available targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -38,7 +38,10 @@ down: ## Stop the local services; data volumes are kept
 	docker compose --profile core down
 
 SOURCE ?= samples/docs
-ingest: ## Chunk, embed and upsert the Markdown under SOURCE (default samples/docs) into Qdrant
+migrate: ## Create or upgrade the Postgres tables (needs `make up`)
+	uv run alembic upgrade head
+
+ingest: ## Chunk, embed and upsert the Markdown under SOURCE (default samples/docs) into Qdrant; record it in Postgres
 	uv run python -m apps.ingestion.cli $(SOURCE)
 
 api: ## Serve the API on 127.0.0.1:8000 with reload (docs at /docs; /readyz needs `make up`)

@@ -5,12 +5,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from pydantic import ValidationError
-from pydantic_settings import SettingsError
 from rich.console import Console
 from rich.markup import escape
 
-from ragforge.config import ConfigError, Settings
+from ragforge.config import ConfigError, Settings, load_checked
 from ragforge.embeddings import Embedder, SentenceTransformerEmbedder
 from ragforge.generation import ChatClient, LLMError, answer
 from ragforge.retrieval import Hit, LocalQdrantIndex, SyncReport
@@ -29,19 +27,10 @@ PathArg = Annotated[
 def load_settings() -> Settings:
     """Settings.load(), with a bad config reported as one line (exit 2), not a traceback."""
     try:
-        return Settings.load()
+        return load_checked()
     except ConfigError as e:
-        message = str(e)
-    except UnicodeDecodeError:  # only .env is left: _read_yaml handles configs/*.yaml
-        message = ".env could not be read as UTF-8 text"
-    except SettingsError as e:  # e.g. a list-valued env var that isn't JSON; names no value
-        message = str(e)
-    except ValidationError as e:
-        first = e.errors()[0]  # never echo the input: it may come from a secret env var
-        more = f" (and {e.error_count() - 1} more)" if e.error_count() > 1 else ""
-        message = f"invalid setting {'.'.join(map(str, first['loc']))}: {first['msg']}{more}"
-    err.print(f"[red]Config error:[/] {escape(message)}", highlight=False, soft_wrap=True)
-    raise typer.Exit(2)
+        err.print(f"[red]Config error:[/] {escape(str(e))}", highlight=False, soft_wrap=True)
+        raise typer.Exit(2) from None
 
 
 def make_embedder(settings: Settings) -> Embedder:

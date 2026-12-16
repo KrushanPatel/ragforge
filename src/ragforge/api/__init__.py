@@ -18,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from ragforge.config import Settings
+from ragforge.storage.db import PG_AUTH_MARKERS
 
 log = logging.getLogger(__name__)
 
@@ -28,14 +29,6 @@ CHECK_TIMEOUT = 2.0  # seconds, per check; probes must answer fast
 # /readyz reuses one round of checks for this long, and concurrent calls share a round,
 # so a burst of probes opens at most one database connection per interval.
 CHECK_CACHE_SECONDS = 1.0
-# libpq's messages for a login refused (as opposed to a server not reached).
-# SQLSTATE isn't set on connect errors (there is no result yet), so match the text.
-PG_AUTH_MARKERS = (
-    "authentication failed",
-    "no password supplied",
-    "pg_hba.conf",
-    'role "',
-)
 
 
 class DependencyError(Exception):
