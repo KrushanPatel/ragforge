@@ -1,6 +1,6 @@
 ---
 name: dev-workflow
-description: Drive ragforge development through the lifecycle spec → plan → build → test → constraints → review → webperf → a11y → simplify → ship, one gated stage at a time. Use when the user runs /dev-workflow, asks "what's next", or starts, resumes or finishes a task from tasks/todo.md. It works out the current stage from the repo, runs the matching agent-skills skill and agent, and stops at each human gate.
+description: Drive ragforge development through the lifecycle spec → plan → build → test → constraints → review → webperf → a11y → simplify → ship, one gated stage at a time. Use when the user runs /dev-workflow, asks "what's next", or starts, resumes or finishes a task from tasks/todo.md. It works out the current stage from the repo, runs the matching agent-skills skill and agent, and stops at each human gate. agent-skills comes first; a few superpowers and mattpocock-skills skills fill its gaps.
 argument-hint: "[status | next | <stage>]   stages: spec plan build test constraints review webperf a11y simplify ship"
 ---
 
@@ -12,7 +12,10 @@ between stages, and the **ragforge rules** that apply at every stage.
 
 Each stage has a main skill, which always runs, and "when …" skills, which run
 only when their trigger matches the task. Say which conditional skills you used.
-The full map of all 26 agent-skills skills is under *Skill coverage* at the end.
+agent-skills (Addy Osmani) is the primary provider. A few superpowers and
+mattpocock-skills skills fill gaps it leaves (see *Skill priority* below). The
+full map of every skill, including the ones deliberately not used, is under
+*Skill coverage* at the end.
 
 ```
  1 spec ─▶ 2 plan ─▶ 3 build ─▶ 4 test ─▶ 5 constraints ─▶ 6 review
@@ -79,10 +82,23 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
     "Commit and push `docs/tick-task-3b`, then open a PR?", because the dialog
     may hide the rest of the reply.
   - Ask related decisions together in one call (up to 4 questions).
-  - Use `preview` to show what is being approved, such as a commit message or a
-    plan outline.
+  - Options carry a label and a description only; this client rejects `preview`.
+    Put what is being approved (a commit message, a plan outline) in the reply
+    text above the question.
   - Only an option the user picks, or what they type in "Other", counts as
     approval. A dismissed dialog is not a yes.
+- **Skill priority.** agent-skills comes first. A `superpowers:*` or
+  `mattpocock-skills:*` skill runs only where this file names it, and only for
+  what no agent-skills skill covers:
+  - Same job as an agent-skills skill → the agent-skills one runs and the other
+    doesn't (the "not used" rows under *Skill coverage*).
+  - Partial overlap → run the agent-skills skill first, then use the other one
+    only for the part it adds.
+  - The ragforge rules above override every provider: no worktrees, extra
+    commits, branch deletion or files outside the task because a skill suggests
+    them, unless the user agrees.
+  - Inside this workflow, superpowers' session-start instruction to invoke a
+    skill for every task gives way to this routing.
 
 ## The stages
 
@@ -94,6 +110,11 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - When the idea is still vague (no clear user or problem): `agent-skills:idea-refine` first.
 - When the request is underspecified (no "for whom" or "why"): `agent-skills:interview-me`,
   one question at a time, before writing the spec.
+- When a design question is easier to settle by building than by arguing (a
+  state model, a request flow): `mattpocock-skills:prototype`. Building one is
+  an ask-first item, because it is code before the spec and plan gates. The
+  prototype stays out of `main`: scratchpad, or a throwaway branch if the user
+  wants it kept. No pushes and no issue or PR comments.
 - ⛔ Present the spec and its open questions. On approval, set `Status: approved (<date>)`.
 
 ### 2 plan: how to build it
@@ -104,6 +125,12 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - When the plan makes an architecture decision (a store, a protocol, a deploy
   shape): record it with `agent-skills:documentation-and-adrs` in `tasks/plan.md`
   (or `docs/adr/` if the user wants ADR files).
+- When a decision needs several primary sources read and compared (a reranker,
+  a queue, a protocol), not one library call: `mattpocock-skills:research`.
+  Writing its findings file into the repo is an ask-first item.
+- When the plan introduces or renames domain terms: `mattpocock-skills:domain-modeling`,
+  for the glossary only. ADRs stay with `agent-skills:documentation-and-adrs`,
+  and a new `GLOSSARY.md` is an ask-first item.
 - ⛔ The user approves the plan.
 
 ### 3 build: one slice at a time
@@ -118,7 +145,9 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - Keep to the task. Note anything else you spot under "follow-ups"; don't fix it here.
 - Conditional skills, by what the task touches:
   - A new endpoint, Protocol, CLI command or config field (e.g. Task 2b's
-    FastAPI routes): `agent-skills:api-and-interface-design`.
+    FastAPI routes): `agent-skills:api-and-interface-design`. For a new or
+    reshaped module, follow it with `mattpocock-skills:codebase-design` for
+    module depth and seams, which api-and-interface-design doesn't cover.
   - A library API you haven't verified (Qdrant, FastAPI, pydantic-settings,
     sentence-transformers): `agent-skills:source-driven-development`. Check the
     official docs for the pinned version before writing the call.
@@ -141,6 +170,8 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
 - Tick each acceptance criterion in `tasks/todo.md` only with evidence (a test
   name or command output). Manual checks are reported to the user as
   "needs your check", never ticked on their behalf.
+- Before ticking a criterion or saying anything passes: `superpowers:verification-before-completion`.
+  Run the command in this turn and quote its result; an earlier run doesn't count.
 
 ### 5 constraints: the quality bar
 - Skill: `agent-skills:constraint-driven-development`.
@@ -160,6 +191,8 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
   with `agent-skills:performance-optimization`, as `/review` does. Flag a
   regression only with a measurement.
 - Fix Critical and Required findings. List Optional findings and nits for the user; don't apply them unasked.
+- When acting on the findings: `superpowers:receiving-code-review`. Check each
+  one against the code before fixing it, and push back with evidence when it's wrong.
 - Re-run `/verify` after any fixes.
 
 ### 7 webperf: measure before you optimize (only when a UI is touched)
@@ -183,7 +216,10 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
   parallel, in one turn. Skip the fan-out only when the change touches 2 files or
   fewer, is under 50 lines, and touches no config or auth. Merge the results into
   a GO / NO-GO with a rollback note. For a library or CLI change, the rollback is
-  `git revert <sha>`.
+  `git revert <sha>`. Write the agents' prompts as `superpowers:dispatching-parallel-agents`
+  describes: one independent scope per agent, with all the context it needs.
+- Before the commit and PR question: `superpowers:verification-before-completion`
+  (fresh `/verify` output in this turn).
 - ⛔ Ask before committing and opening the PR. On a yes:
   - Commit: `git add <only this task's files>`, then `git commit -s -m "<type>: <summary> (Task <id>)"`, then `git push -u origin <branch>`.
   - PR: `gh pr create`. The body has a Summary that references the task and
@@ -195,7 +231,11 @@ These come from CLAUDE.md, and they override anything in a delegated skill.
   The README still describes planned features, so mark what is now real.
 - Watch CI with `gh pr checks <n> --watch`. If it fails, or a reviewer asks for
   changes, run `/pr-fix <n>`. It finds the root cause
-  (`agent-skills:debugging-and-error-recovery`) and asks before pushing.
+  (`agent-skills:debugging-and-error-recovery`) and asks before pushing. For
+  review comments, also apply `superpowers:receiving-code-review`.
+- When a "needs your check" item takes several manual steps (credentials, a live
+  Ollama run, provisioning): `mattpocock-skills:wizard` to script them for the
+  user. The script stays in the scratchpad unless the user wants it committed.
 - ⛔ Merge only when the user says to (squash). Then `git checkout main && git pull`,
   tick the task in `tasks/todo.md` and `tasks/plan.md` if the PR didn't, and keep the branch.
 - This is the agent-skills ship stage. It is not Claude Code's built-in
@@ -213,6 +253,8 @@ Finish the turn by asking the gate's question with `AskUserQuestion` (see
 "Ask interactively" above), not as text.
 
 ## Skill coverage
+
+### agent-skills
 
 Every agent-skills skill (v0.6.19) and agent, and where it runs. Stages 1–10
 match the plugin's commands `/spec`, `/plan`, `/build`, `/test`,
@@ -251,3 +293,38 @@ match the plugin's commands `/spec`, `/plan`, `/build`, `/test`,
 | test-engineer (agent) | 4, 10 | 4 for medium or larger changes; 10 always |
 | web-performance-auditor (agent) | 7 | any UI change |
 | accessibility-auditor (agent) | 8 | any UI change |
+
+### Other providers
+
+superpowers and mattpocock-skills (v1.3.1) skills, as loaded in this repo's
+sessions. "Not used" means an agent-skills skill does the same job and wins
+(*Skill priority*); the right column names it.
+
+| Skill | Stage | When, or what replaces it |
+|---|---|---|
+| superpowers:verification-before-completion | 4, 10 | before ticking a criterion, claiming a pass, or asking to commit |
+| superpowers:receiving-code-review | 6, 10 | acting on reviewer or auditor findings and PR comments |
+| superpowers:dispatching-parallel-agents | 10 | writing the fan-out agents' prompts |
+| superpowers:writing-skills | — | not a stage: editing a skill in `.claude/skills/` |
+| superpowers:diagnosing-superpowers | — | not a stage: only when the user asks why a superpowers session went wrong |
+| superpowers:brainstorming | — | not used: idea-refine, interview-me, spec-driven-development |
+| superpowers:writing-plans | — | not used: planning-and-task-breakdown |
+| superpowers:executing-plans | — | not used: incremental-implementation |
+| superpowers:subagent-driven-development | — | not used: incremental-implementation (agents run only where a stage names one) |
+| superpowers:test-driven-development | — | not used: test-driven-development |
+| superpowers:systematic-debugging | — | not used: debugging-and-error-recovery |
+| superpowers:requesting-code-review | — | not used: code-review-and-quality and the code-reviewer agent |
+| superpowers:finishing-a-development-branch | — | not used: shipping-and-launch, git-workflow-and-versioning |
+| superpowers:using-git-worktrees | — | not used: git-workflow-and-versioning (one branch per task in this checkout) |
+| superpowers:using-superpowers | — | not used: this file is the router |
+| mattpocock-skills:prototype | 1 | a design question is easier to settle by building |
+| mattpocock-skills:research | 2 | a decision needs several primary sources compared |
+| mattpocock-skills:domain-modeling | 2 | new or renamed domain terms (glossary only) |
+| mattpocock-skills:codebase-design | 3 | a new or reshaped module, after api-and-interface-design |
+| mattpocock-skills:wizard | 10 | a multi-step "needs your check" item |
+| mattpocock-skills:writing-for-agents | — | not a stage: editing CLAUDE.md or a skill, after documentation-and-adrs |
+| mattpocock-skills:tdd | — | not used: test-driven-development |
+| mattpocock-skills:diagnosing-bugs | — | not used: debugging-and-error-recovery |
+| mattpocock-skills:code-review | — | not used: code-review-and-quality |
+| mattpocock-skills:pr | — | not used: git-workflow-and-versioning and stage 10's PR body rules |
+| mattpocock-skills:grilling | — | not used: interview-me, doubt-driven-development |
