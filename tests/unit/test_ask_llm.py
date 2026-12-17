@@ -1,6 +1,6 @@
-import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -8,8 +8,7 @@ from typer.testing import CliRunner
 
 import ragforge
 from ragforge.config import Settings
-from ragforge.generation import ChatClient, LLMError, answer, check_citations
-from ragforge.retrieval import Hit
+from ragforge.generation import LLMGateway, check_citations
 
 runner = CliRunner()
 QUESTION = "which environment variables prefix"
@@ -19,15 +18,16 @@ UseLLM = Callable[[Handler], list[httpx.Request]]
 
 def _reply(content: object) -> Handler:
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+        usage = {"prompt_tokens": 10, "completion_tokens": 5}
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}}], "usage": usage}
+        )
 
     return handler
 
 
-def _client(handler: Handler, api_key: str | None = None) -> ChatClient:
-    return ChatClient(
-        "http://llm.test/v1/", "test-model", api_key, transport=httpx.MockTransport(handler)
-    )
+def _client(handler: Handler) -> LLMGateway:
+    return LLMGateway("http://llm.test/v1/", "test-model", transport=httpx.MockTransport(handler))
 
 
 @pytest.fixture
@@ -52,99 +52,7 @@ def _ask(path: str = "docs") -> tuple[int, str, str]:
     return result.exit_code, result.stdout, result.stderr
 
 
-# --- the client ---
-
-
-def test_request_carries_model_numbered_sources_and_key() -> None:
-    seen: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        return _reply("It's RAGFORGE_ [1].")(request)
-
-    hit = Hit("/home/me/docs/config.md", 3, 9, 0.9, "Settings use RAGFORGE_.")
-    result = answer(_client(handler, api_key="sk-test"), "prefix?", [hit])
-
-    assert result.text == "It's RAGFORGE_ [1]." and result.cited and not result.dropped
-    request = seen[0]
-    assert str(request.url) == "http://llm.test/v1/chat/completions"
-    assert request.headers["authorization"] == "Bearer sk-test"
-    body = json.loads(request.content)
-    assert body["model"] == "test-model" and body["temperature"] == 0
-    user = body["messages"][-1]["content"]
-    assert "[1] config.md:3-9\nSettings use RAGFORGE_." in user
-    assert "/home/me" not in user  # only file names leave the machine
-    assert user.endswith("Question: prefix?")
-
-
-def test_no_key_sends_no_authorization_header() -> None:
-    seen: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        return _reply("ok [1]")(request)
-
-    _client(handler).complete([{"role": "user", "content": "hi"}])
-    assert "authorization" not in seen[0].headers
-
-
-@pytest.mark.parametrize(
-    ("handler", "message"),
-    [
-        (lambda r: httpx.Response(500, text="boom"), "returned HTTP 500"),
-        (lambda r: httpx.Response(200, text="not json"), "unexpected response"),
-        (lambda r: httpx.Response(200, json={"choices": []}), "unexpected response"),
-        (_reply(None), "empty answer"),
-        (_reply("  "), "empty answer"),
-    ],
-)
-def test_bad_replies_raise_one_line_errors(handler: Handler, message: str) -> None:
-    with pytest.raises(LLMError, match=message) as e:
-        _client(handler).complete([{"role": "user", "content": "hi"}])
-    assert "\n" not in str(e.value)
-
-
-@pytest.mark.parametrize(
-    ("error", "message"),
-    [
-        (httpx.ConnectError("Connection refused"), "can't reach .*Connection refused"),
-        (httpx.ReadTimeout("slow"), "timed out after 60s"),
-    ],
-)
-def test_network_failures_raise_one_line_errors(error: Exception, message: str) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise error
-
-    with pytest.raises(LLMError, match=message):
-        _client(handler).complete([{"role": "user", "content": "hi"}])
-
-
-@pytest.mark.parametrize(
-    "base_url",
-    [
-        "http://host:abc/v1",
-        "http://[::1",
-        "http://user:hunter2@exa\x00mple/v1",
-        "http://u:hunter2@hunter2@h:abc/v1",
-        "http://us er:hunter2@h\nx/v1",
-    ],
-)
-def test_malformed_base_url_raises_a_one_line_error(base_url: str) -> None:
-    with pytest.raises(LLMError, match="invalid RAGFORGE_LLM_BASE_URL") as e:
-        ChatClient(base_url, "m").complete([{"role": "user", "content": "hi"}])
-    assert "\n" not in str(e.value) and "hunter2" not in str(e.value)
-
-
-def test_errors_never_show_credentials_in_the_url() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(401)
-
-    client = ChatClient(
-        "http://user:hunter2@llm.test/v1", "m", transport=httpx.MockTransport(handler)
-    )
-    with pytest.raises(LLMError) as e:
-        client.complete([{"role": "user", "content": "hi"}])
-    assert "hunter2" not in str(e.value) and "http://llm.test/v1" in str(e.value)
+# --- the ask command's use of the gateway (its HTTP behaviour: test_gateway.py) ---
 
 
 def test_repeated_bad_citation_is_reported_once(docs: Path, use_llm: UseLLM) -> None:
@@ -195,6 +103,30 @@ def test_answers_need_both_base_url_and_model(
     assert (ragforge.make_llm(Settings()) is not None) is enabled
 
 
+def test_make_llm_passes_url_model_key_and_timeout(
+    docs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = {
+        "RAGFORGE_LLM_BASE_URL": "http://llm.test/v1",
+        "RAGFORGE_LLM_MODEL": "m",
+        "RAGFORGE_LLM_API_KEY": "sk-x",
+        "RAGFORGE_LLM_TIMEOUT": "2.5",
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    made: list[tuple[object, ...]] = []
+    real = LLMGateway
+
+    def recording(*args: Any) -> LLMGateway:
+        made.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(ragforge, "LLMGateway", recording)
+
+    assert isinstance(ragforge.make_llm(Settings()), LLMGateway)
+    assert made == [("http://llm.test/v1", "m", "sk-x", 2.5)]
+
+
 def test_api_key_is_hidden_in_settings_output(docs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAGFORGE_LLM_API_KEY", "sk-secret")
     assert "sk-secret" not in repr(Settings())
@@ -240,6 +172,40 @@ def test_failed_llm_prints_one_line_and_still_shows_passages(docs: Path, use_llm
     ]
     assert "Traceback" not in out + err
     assert out.startswith("1. docs/config.md:1-")  # no stray blank line on stdout
+
+
+def _raises(error: Exception) -> Handler:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("handler", "message"),
+    [
+        (_raises(httpx.ReadTimeout("slow")), "timed out after 60s"),
+        (_raises(httpx.ConnectError("refused")), "can't reach http://llm.test/v1/"),
+        (lambda r: httpx.Response(401), "returned HTTP 401"),
+        (lambda r: httpx.Response(200, text="not json"), "unexpected response from"),
+        (_reply("  "), "empty answer from"),
+        (
+            lambda r: httpx.Response(200, json={"choices": [{"message": {"content": "x"}}]}),
+            "no token usage",
+        ),
+    ],
+)
+def test_each_llm_failure_kind_is_one_line_on_stderr(
+    docs: Path, use_llm: UseLLM, handler: Handler, message: str
+) -> None:
+    use_llm(handler)
+    code, out, err = _ask()
+
+    assert code == 0
+    lines = err.strip().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("LLM answer failed: ")
+    assert message in lines[0]
+    assert "Traceback" not in out + err and out.startswith("1. docs/config.md:1-")
 
 
 def test_without_llm_output_is_unchanged_and_hint_goes_to_stderr(docs: Path) -> None:

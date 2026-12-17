@@ -10,7 +10,7 @@ from rich.markup import escape
 
 from ragforge.config import ConfigError, Settings, load_checked
 from ragforge.embeddings import Embedder, SentenceTransformerEmbedder
-from ragforge.generation import ChatClient, LLMError, answer
+from ragforge.generation import LLMError, LLMGateway, answer
 from ragforge.retrieval import Hit, LocalQdrantIndex, SyncReport
 
 app = typer.Typer(
@@ -37,12 +37,12 @@ def make_embedder(settings: Settings) -> Embedder:
     return SentenceTransformerEmbedder(settings.embed_model, settings.embed_query_prefix)
 
 
-def make_llm(settings: Settings) -> ChatClient | None:
-    """The chat client, or None when answers are off (base URL or model unset)."""
+def make_llm(settings: Settings) -> LLMGateway | None:
+    """The LLM gateway, or None when answers are off (base URL or model unset)."""
     if not (settings.llm_base_url and settings.llm_model):
         return None
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
-    return ChatClient(settings.llm_base_url, settings.llm_model, key, settings.llm_timeout)
+    return LLMGateway(settings.llm_base_url, settings.llm_model, key, settings.llm_timeout)
 
 
 def _llm_hint(settings: Settings) -> str:
@@ -55,7 +55,7 @@ def _llm_hint(settings: Settings) -> str:
     return f"Tip: set {' and '.join(missing)}{example} to also get a cited answer."
 
 
-def _print_answer(llm: ChatClient, question: str, hits: list[Hit]) -> None:
+def _print_answer(llm: LLMGateway, question: str, hits: list[Hit]) -> None:
     """Print a cited answer above the passages. A failure is one line, never a traceback."""
     try:
         result = answer(llm, question, hits)
