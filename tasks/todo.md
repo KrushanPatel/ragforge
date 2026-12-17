@@ -145,9 +145,9 @@ Source: `docs/ideas/five-minute-first-run.md`. This phase ships first: a develop
 ### Task 4a: LLM gateway replaces the Task 0b client
 **Description:** Turn `generation/llm.py` into a small gateway over OpenAI-compatible chat APIs (dev target: Ollama): typed errors (timeout, unreachable, bad status, bad response), token usage on every result, and a single call `ragforge ask` and the API both use. Retries, fallback and routing stay in Task 18. Prove it through the existing CLI, so the slice is usable before the API exists.
 **Acceptance criteria:**
-- [ ] `ragforge ask` uses the gateway, and its tests in `test_ask_llm.py` pass with output unchanged
-- [ ] Each failure kind raises its own typed error, which the CLI turns into a one-line message
-- [ ] Every successful result carries prompt and completion token counts
+- [x] `ragforge ask` uses the gateway, and its tests in `test_ask_llm.py` pass with output unchanged (`make_llm` returns `LLMGateway`; the CLI tests pass with their assertions unchanged. The HTTP-level tests moved to `test_gateway.py`)
+- [x] Each failure kind raises its own typed error, which the CLI turns into a one-line message (`test_network_failures_raise_typed_one_line_errors`, `test_bad_status_carries_the_status_code`, `test_bad_replies_raise_one_line_errors`, `test_each_llm_failure_kind_is_one_line_on_stderr`)
+- [x] Every successful result carries prompt and completion token counts (`test_completion_carries_text_model_and_token_counts`, `test_answer_carries_the_token_counts`; a reply without valid usage is `LLMBadResponse`: `test_missing_or_malformed_usage_is_a_bad_response`). Live check against Ollama, then with Ollama stopped: needs your check
 **Verification:** `/verify` (gateway tested with `httpx.MockTransport`, as in 0b); manual check: `ragforge ask ./docs "…"` against Ollama, then with Ollama stopped
 **Dependencies:** Task 3b
 **Files:** `src/ragforge/generation/llm.py`, `src/ragforge/__init__.py`, `tests/unit/test_ask_llm.py`, `tests/unit/test_gateway.py`
