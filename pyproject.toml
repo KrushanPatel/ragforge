@@ -29,7 +29,7 @@ dependencies = [
 ragforge = "ragforge:main"
 
 [build-system]
-requires = ["uv_build>=0.13.15,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 # CPU-only PyTorch on Linux/Windows keeps installs small. macOS wheels on PyPI are already CPU/MPS.
