@@ -51,7 +51,14 @@ class SentenceTransformerEmbedder:
         from sentence_transformers import SentenceTransformer
 
         quiet_model_loading()
-        return SentenceTransformer(self._model_name, device="cpu")
+        # A model's own config can name an attention kernel for transformers to download from
+        # the Hub and run. These arguments override it; None keeps transformers' own choice
+        # (sdpa, or eager for models without sdpa support).
+        return SentenceTransformer(
+            self._model_name,
+            device="cpu",
+            model_kwargs={"attn_implementation": None, "allow_all_kernels": False},
+        )
 
     @property
     def model_name(self) -> str:
